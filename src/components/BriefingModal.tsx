@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarCheck2, ChevronDown, UserPlus, X } from 'lucide-react'
+import { CalendarCheck2, ChevronDown, User, UserPlus, Users, X } from 'lucide-react'
 import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
 import { buildBriefing, type Briefing } from '../lib/briefing'
@@ -126,25 +126,33 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
   const [openMine, setOpenMine] = useState(true)
   const [openTeam, setOpenTeam] = useState(() => !me || total(mine) === 0)
 
-  const group = (title: string, x: Briefing, open: boolean, toggle: () => void, body: React.ReactNode) => {
-    const chip = (n: number, label: string, cls: string) => n > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{label} {n}</span>
+  const group = (title: string, icon: React.ReactNode, x: Briefing, open: boolean, toggle: () => void, body: React.ReactNode) => {
+    const chip = (n: number, label: string, cls: string) => n > 0 && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label} {n}</span>
     return (
-      <div className="mt-3">
+      <div className={`mt-3 overflow-hidden rounded-2xl border-2 transition-colors ${open ? 'border-brand-300 dark:border-brand-500/50' : 'border-slate-200 dark:border-neutral-600'}`}>
         <button
           onClick={toggle}
           aria-expanded={open}
-          className="flex w-full items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-left hover:bg-slate-100 dark:bg-neutral-700/40 dark:hover:bg-neutral-700/70"
+          className={`flex w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors ${
+            open ? 'bg-brand-50 hover:bg-brand-100/70 dark:bg-brand-500/10 dark:hover:bg-brand-500/15' : 'bg-white hover:bg-slate-50 dark:bg-neutral-800 dark:hover:bg-neutral-700/50'
+          }`}
         >
-          <span className="text-[13px] font-bold tracking-tight">{title}</span>
-          <span className="text-xs font-semibold tabular-nums text-slate-400">{total(x)}</span>
-          <span className="ml-auto flex items-center gap-1">
-            {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
-            {chip(x.today.length, '오늘', 'bg-brand-100 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
-            {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
+          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${open ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>{icon}</span>
+          <span className="text-base font-bold tracking-tight">{title}</span>
+          <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}</span>
+          {!open && (
+            <span className="ml-1 flex flex-wrap items-center gap-1">
+              {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
+              {chip(x.today.length, '오늘', 'bg-brand-100 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
+              {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
+            </span>
+          )}
+          <span className="ml-auto flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-500 dark:text-neutral-300">
+            {open ? '접기' : '펼치기'}
+            <ChevronDown size={18} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
           </span>
-          <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
-        {open && body}
+        {open && <div className="px-3 pb-3">{body}</div>}
       </div>
     )
   }
@@ -185,6 +193,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
           {me &&
             group(
               '내 담당',
+              <User size={15} />,
               mine,
               openMine,
               () => setOpenMine(!openMine),
@@ -192,6 +201,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
             )}
           {group(
             '팀 전체',
+            <Users size={15} />,
             b,
             openTeam,
             () => setOpenTeam(!openTeam),
