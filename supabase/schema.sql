@@ -440,3 +440,10 @@ do $$ begin
   alter publication supabase_realtime add table public.team_members;  -- 가입 신청·승인이 바로 보이게
 exception when duplicate_object then null;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- 8. API 캐시 새로고침
+--    함수를 새로 만들거나 바꾼 뒤 앱이 바로 인식하게 한다.
+--    (안 하면 "Could not find the function ... in the schema cache" 오류가 잠시 날 수 있다)
+-- ---------------------------------------------------------------------
+notify pgrst, 'reload schema';
