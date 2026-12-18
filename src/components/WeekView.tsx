@@ -17,6 +17,9 @@ interface Props {
 
 /** 여러 날에 걸친 일정: 날짜 칸마다 반복하지 않고 카드 한 장을 여러 칸에 걸쳐 이어서 보여준다 */
 const isMulti = (s: Schedule) => s.end_date > s.start_date
+/** 이어진 카드 한 줄(레인) 높이 */
+const CARD_H = 50
+const LANE_H = CARD_H + 6
 const byTime = (a: Schedule, b: Schedule) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.category.localeCompare(b.category)
 const todayCls = 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400'
 /** 넓은 화면의 오늘 칸: 머리줄·막대줄·목록이 세로로 이어져 하나의 테두리로 보이게, 위치별로 테두리를 나눠 그림 */
@@ -73,78 +76,77 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
     return { ...b, lane }
   })
 
+  // 날짜 칸마다, 그 칸에 걸린 이어진 카드가 차지하는 줄 수
+  const used = days.map((_, c) => lanes.reduce((m, b) => (b.col <= c && c <= b.end ? Math.max(m, b.lane + 1) : m), 0))
+
   return (
     <>
       {node}
 
       {/* 넓은 화면 */}
       <div className="hidden h-full min-h-0 flex-col md:flex">
-        <div className="grid shrink-0 grid-cols-7">
-          {days.map((d) => (
-            <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayTop : ''}`}>
-              {dayHeader(d)}
-            </div>
-          ))}
-        </div>
-
-        {lanes.length > 0 && (
-          <div className="relative shrink-0">
-            {/* 날짜 칸 구분선·오늘 표시: 막대 아래 구분선은 오늘 칸에서는 그리지 않아, 오늘 강조가 막대 밑으로 끊기지 않고 이어짐 */}
-            <div className="pointer-events-none absolute inset-0 grid grid-cols-7">
-              {days.map((d) => (
-                <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayMid : 'border-b'}`} />
-              ))}
-            </div>
-            <div className="relative grid grid-cols-7 gap-y-1.5 px-0 py-1">
-              {lanes.map(({ s, col, end, lane }) => (
-                <div key={s.id} className="px-2" style={{ gridColumn: `${col + 1} / ${end + 2}`, gridRow: lane + 1 }}>
-                  {/* 이어진 카드: 날짜 칸 카드와 같은 모양이되 높이를 줄여(종류·기간 / 제목, 담당자는 오른쪽) 오늘 강조를 덜 가림 */}
-                  <div
-                    onClick={() => onOpen(s)}
-                    {...bind(s)}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-neutral-600"
-                  >
-                    <span className={`w-1 shrink-0 self-stretch rounded-full ${labelOf(s.category).style.bar}`} />
-                    <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
-                      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px]">
-                        {showStatus(s) && <StatusChip s={s} />}
-                        <span className={`font-semibold ${labelOf(s.category).style.text}`}>{labelOf(s.category).name}</span>
-                        <span className="text-slate-400">
-                          {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
-                        </span>
-                      </div>
-                      <div className="truncate text-sm font-medium">{s.title}</div>
-                    </div>
-                    {s.assignee_names.length > 0 && (
-                      <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                        {s.assignee_names.map((n) => (
-                          <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
-                            {n}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+        {/* 본문 전체가 함께 스크롤. 이어진 카드는 줄(레인) 단위로 위에 얹고, 각 날짜 칸은 자기 칸에 걸린 줄 수만큼만 내려가서 일정 카드를 시작함 (걸린 카드가 없는 칸은 위가 비지 않음) */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* 날짜 머리줄도 같은 스크롤 영역 안에 두어(위에 고정) 스크롤바 폭 때문에 칸이 어긋나지 않게 함 */}
+          <div className="sticky top-0 z-20 grid grid-cols-7 bg-white dark:bg-[#1C1C1E]">
+            {days.map((d) => (
+              <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayTop : ''}`}>
+                {dayHeader(d)}
+              </div>
+            ))}
           </div>
-        )}
-
-        <div className="grid min-h-0 flex-1 grid-cols-7 overflow-hidden">
-          {days.map((d) => {
-            const list = items.filter((s) => !isMulti(s) && s.start_date === d).sort(byTime)
-            return (
-              <section key={d} className={`flex min-h-0 flex-col border-r border-line dark:border-neutral-700 ${d === today ? todayBottom : ''}`}>
-                <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-24 pt-1">
-                  {list.length === 0 && lanes.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-neutral-600">일정 없음</p>}
+          <div className="relative grid min-h-full grid-cols-7">
+            {days.map((d, i) => {
+              const list = items.filter((s) => !isMulti(s) && s.start_date === d).sort(byTime)
+              return (
+                <section
+                  key={d}
+                  className={`flex flex-col gap-1.5 border-r border-line px-2 pb-24 dark:border-neutral-700 ${d === today ? todayBottom : ''}`}
+                  style={{ paddingTop: used[i] * LANE_H + 4 }}
+                >
+                  {list.length === 0 && used[i] === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-neutral-600">일정 없음</p>}
                   {list.map((s) => (
                     <ScheduleCard key={s.id} s={s} today={today} dense tip={bind} onOpen={onOpen} onToggle={onToggle} />
                   ))}
+                </section>
+              )
+            })}
+            {lanes.map(({ s, col, end, lane }) => (
+              <div
+                key={s.id}
+                className="absolute px-2"
+                style={{ left: `${(col / 7) * 100}%`, width: `${((end - col + 1) / 7) * 100}%`, top: lane * LANE_H + 4, height: CARD_H }}
+              >
+                {/* 이어진 카드: 날짜 칸 카드와 같은 모양(종류·기간 / 제목, 담당자는 오른쪽) */}
+                <div
+                  onClick={() => onOpen(s)}
+                  {...bind(s)}
+                  className="flex h-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white px-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-neutral-600"
+                >
+                  <span className={`h-8 w-1 shrink-0 rounded-full ${labelOf(s.category).style.bar}`} />
+                  <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
+                    <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px]">
+                      {showStatus(s) && <StatusChip s={s} />}
+                      <span className={`font-semibold ${labelOf(s.category).style.text}`}>{labelOf(s.category).name}</span>
+                      <span className="text-slate-400">
+                        {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
+                      </span>
+                    </div>
+                    <div className="truncate text-sm font-medium">{s.title}</div>
+                  </div>
+                  {s.assignee_names.length > 0 && (
+                    <div className="flex shrink-0 gap-1">
+                      {s.assignee_names.map((n) => (
+                        <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                          {n}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </section>
-            )
-          })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
