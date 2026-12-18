@@ -145,11 +145,14 @@ function Card({
       <p className={`text-[15px] leading-snug ${done ? 'text-slate-400 dark:text-neutral-500' : 'text-slate-800 dark:text-neutral-100'}`}>{s.title}</p>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {done && (
-          <span className="inline-flex items-center gap-0.5 rounded-[4px] bg-brand-500 px-1.5 py-px text-xs font-semibold text-white">
-            완료
-          </span>
-        )}
+        {/* 상태 칩: 할 일(회색)·진행 중(파랑)·완료(초록)을 종류 칩 앞에 항상 표시 */}
+        <span
+          className={`inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-px text-xs font-semibold ${
+            done ? 'bg-brand-500 text-white' : s.status === 'in_progress' ? 'bg-blue-500 text-white' : 'bg-slate-200 text-slate-600 dark:bg-neutral-600 dark:text-neutral-100'
+          }`}
+        >
+          {STATUS_LABEL[s.status]}
+        </span>
         <span className={`rounded-[4px] border bg-white px-1.5 py-px text-xs dark:bg-transparent ${label.style.chip}`}>{label.name}</span>
       </div>
 
