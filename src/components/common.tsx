@@ -146,13 +146,15 @@ export function ScheduleCard({
           {/* 상태(할·진·완)는 흐리게 하지 않고 선명하게 */}
           {showStatus(s) && <StatusChip s={s} />}
           <span className={`text-[11px] font-semibold ${st.text} ${s.is_completed ? 'opacity-45' : ''}`}>{label.name}</span>
-          {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
+          {!dense && s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (
             <span className="text-[11px] text-slate-400">
               {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
             </span>
           )}
         </div>
+        {/* 좁은 주간 카드는 시간을 줄바꿈해서 따로 보여준다 */}
+        {dense && s.start_time && <div className="mt-0.5 text-[11px] tabular-nums text-slate-400">{timeLabel(s)}</div>}
         <div className={`truncate text-sm font-medium ${s.is_completed ? 'opacity-45' : ''}`}>{s.title}</div>
         {/* 좁은 주간 카드는 D-day·체크박스를 맨 아래 한 줄로 따로 둔다 (한 줄에 하나씩) */}
         {dense && check && (
