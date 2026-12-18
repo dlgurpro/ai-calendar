@@ -17,6 +17,7 @@ import { LabelManager } from './components/LabelManager'
 import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
 import { InviteModal } from './components/InviteModal'
+import { ProfileModal } from './components/ProfileModal'
 import { useMedia } from './components/common'
 import { useSwipe } from './lib/useSwipe'
 
@@ -44,6 +45,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
@@ -177,6 +179,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         onInvite={teamId ? () => setInviteOpen(true) : undefined}
         pendingCount={pending.owner ? pending.list.length : 0}
         onSignOut={onSignOut}
+        onProfile={teamId ? () => setProfileOpen(true) : undefined}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -265,6 +268,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         />
       )}
 
+      {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}

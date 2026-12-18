@@ -75,7 +75,6 @@ export function InviteModal({ pending, owner, onApprove, onReject, onClose }: Pr
         )}
 
         {owner && <ResetPasswords />}
-        <ChangeMyPassword />
       </div>
     </div>
   )
@@ -173,56 +172,5 @@ function ResetPasswords() {
         </ul>
       )}
     </>
-  )
-}
-
-/** 모든 팀원: 내 비밀번호 바꾸기 (로그인된 상태에서) */
-function ChangeMyPassword() {
-  const [open, setOpen] = useState(false)
-  const [pw, setPw] = useState('')
-  const [msg, setMsg] = useState('')
-  const [ok, setOk] = useState(false)
-
-  const run = async () => {
-    setMsg('')
-    const { error } = await supabase!.auth.updateUser({ password: pw })
-    if (error) setMsg(error.message.includes('at least') ? '비밀번호는 6자 이상이어야 해요.' : error.message)
-    else {
-      setOk(true)
-      setPw('')
-      setOpen(false)
-    }
-  }
-
-  return (
-    <div className="mt-5 border-t border-line pt-4 dark:border-neutral-600">
-      {ok && <p className="mb-2 text-xs font-medium text-brand-600">비밀번호를 바꿨어요.</p>}
-      {open ? (
-        <div className="space-y-2">
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && pw.length >= 6 && run()}
-            placeholder="새 비밀번호 (6자 이상)"
-            className="w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600"
-          />
-          {msg && <p className="text-xs text-rose-500">{msg}</p>}
-          <div className="flex gap-2">
-            <button onClick={() => (setOpen(false), setPw(''), setMsg(''))} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-300">
-              취소
-            </button>
-            <button onClick={run} disabled={pw.length < 6} className="flex-1 rounded-lg bg-brand-500 py-2 text-xs font-semibold text-white disabled:opacity-50">
-              바꾸기
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button onClick={() => (setOpen(true), setOk(false))} className="text-xs font-medium text-slate-500 underline-offset-2 hover:underline">
-          내 비밀번호 변경
-        </button>
-      )}
-    </div>
   )
 }

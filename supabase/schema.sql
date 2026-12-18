@@ -343,6 +343,27 @@ begin
 end $$;
 
 
+-- 내 이름 바꾸기: 팀원 목록의 이름을 바꾸고, 지금까지 내 이름으로 지정된 일정의 담당자도 새 이름으로 바꾼다.
+-- (일정의 담당자는 이름 글자로 저장되므로, 같이 바꾸지 않으면 예전 일정이 담당자 없음으로 보인다.)
+-- 클라이언트는 먼저 계정 정보(full_name)를 바꾼 뒤 이 함수를 호출한다. (sync_my_profile 이 예전 이름으로 되돌리지 않게)
+create or replace function public.rename_me(new_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare m record; nm text := btrim(new_name);
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if nm is null or nm = '' then raise exception 'name is empty'; end if;
+  select team_id, display_name into m from public.team_members where user_id = auth.uid() and status = 'approved';
+  if not found then raise exception 'not an approved member'; end if;
+  if nm = m.display_name then return; end if;
+  -- 같은 팀에 같은 이름이 있으면 담당자가 구분되지 않으므로 거절
+  if exists (select 1 from public.team_members where team_id = m.team_id and display_name = nm and user_id <> auth.uid()) then
+    raise exception 'name already used';
+  end if;
+  update public.team_members set display_name = nm where user_id = auth.uid();
+  update public.schedules set assignee_names = array_replace(assignee_names, m.display_name, nm)
+    where team_id = m.team_id and m.display_name = any(assignee_names);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 7. 실시간(Realtime)
 --    한 팀원이 일정·업무 종류·팀원 목록을 바꾸면 다른 팀원의 화면에도 바로 반영된다.

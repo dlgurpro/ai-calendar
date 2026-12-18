@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, UserPlus, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, UserCircle2, UserPlus, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -27,6 +27,8 @@ interface Props {
   /** 팀장에게만: 승인 대기 중인 가입 신청 수 */
   pendingCount?: number
   onSignOut?: () => void
+  /** 내 정보(이름·비밀번호) 수정 */
+  onProfile?: () => void
 }
 
 const VIEWS: [View, string][] = [
@@ -108,6 +110,11 @@ export function TopBar(p: Props) {
           <button onClick={p.onInvite} aria-label="팀원 초대·승인" title="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <UserPlus size={14} />
             {!!p.pendingCount && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{p.pendingCount}</span>}
+          </button>
+        )}
+        {p.onProfile && (
+          <button onClick={p.onProfile} aria-label="내 정보" title="내 정보" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+            <UserCircle2 size={14} />
           </button>
         )}
         {p.onSignOut && (
