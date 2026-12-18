@@ -35,7 +35,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
   const d = parseDate(today)
   const dateText = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`
 
-  const empty = b.overdue.length + b.dueToday.length + b.soon.length + b.inProgress.length + b.today.length + b.absent.length === 0
+  const empty = b.overdue.length + b.soon.length + b.inProgress.length + b.today.length + b.absent.length === 0
 
   /** 위쪽 숫자 요약 타일 */
   const Tile = ({ n, label, cls }: { n: number; label: string; cls: string }) => (
@@ -114,9 +114,8 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               <X size={18} />
             </button>
           </div>
-          <div className="mt-4 grid grid-cols-4 gap-2">
+          <div className="mt-4 grid grid-cols-3 gap-2">
             <Tile n={b.overdue.length} label="지연" cls="bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" />
-            <Tile n={b.dueToday.length} label="오늘 마감" cls="bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300" />
             <Tile n={b.today.length} label="오늘 일정" cls="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" />
             <Tile n={b.absent.length} label="부재" cls="bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
           </div>
@@ -133,8 +132,16 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
             </button>
           )}
           {section('지연', b.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
-          {section('오늘 마감', b.dueToday, (s) => row(s, s.start_time ? timeLabel(s) : '오늘까지'), 'bg-orange-500')}
-          {section('오늘 일정', b.today, (s) => row(s, s.end_date > s.start_date ? when(s) : '', timeBadge(s)), 'bg-brand-500')}
+          {section(
+            '오늘 일정',
+            b.today,
+            // 마감(할 일)은 D-Day 배지로 표시하고 시간은 작은 글씨로만, 그 외 일정은 시간 배지
+            (s) =>
+              kindOf(s.category) === 'task'
+                ? row(s, s.start_time ? timeLabel(s) : '', <DdayBadge s={s} today={today} always />)
+                : row(s, s.end_date > s.start_date ? when(s) : '', timeBadge(s)),
+            'bg-brand-500',
+          )}
           {section('진행 중인 업무', b.inProgress, (s) => row(s, `${md(s.end_date)}까지`), 'bg-blue-500')}
           {section('부재', b.absent, (s) => row(s, when(s)), 'bg-sky-400')}
           {section('이번 주 마감', b.soon, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-amber-400')}

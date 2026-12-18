@@ -38,16 +38,15 @@ const t = (l: Schedule[]) => l.map((x) => x.title)
 
 const b = buildBriefing(items, TODAY, kindOf)
 eq('지연: 담당자와 상관없이 전체', t(b.overdue), ['지연 마감', '남의 지연 마감'])
-eq('오늘 마감 (끝낸 것 제외, 진행 중인 마감도 여기에)', t(b.dueToday), ['오늘 마감', '오늘 마감 진행중'])
 eq('7일 안 마감 (8일 뒤·너무 먼 것 제외, 담당 없는 것 포함)', t(b.soon), ['담당 없는 마감', '3일 뒤 마감'])
 eq('진행 중 (이미 위에 나온 것 제외)', t(b.inProgress), ['진행 업무'])
-eq('오늘 일정: 전체, 시간순, 여러 날 포함', t(b.today).sort(), ['내 회의', '남의 회의', '담당 없는 행사', '여러 날 회의'].sort())
+eq('오늘 일정: 전체·여러 날·오늘 마감(끝낸 것 제외, 진행 중 포함) 합침', t(b.today).sort(), ['내 회의', '남의 회의', '담당 없는 행사', '여러 날 회의', '오늘 마감', '오늘 마감 진행중'].sort())
 eq('오늘 일정 시간순 앞쪽', t(b.today).slice(0, 3), ['담당 없는 행사', '남의 회의', '내 회의'])
 eq('부재자: 오늘 걸친 연차만', t(b.absent), ['정은 연차'])
 eq('담당 없는 7일 내 마감 건수', b.unassigned, 1)
 
 const none = buildBriefing([], TODAY, kindOf)
-eq('빈 데이터', [none.overdue.length, none.dueToday.length, none.soon.length, none.inProgress.length, none.today.length, none.absent.length, none.unassigned], [0, 0, 0, 0, 0, 0, 0])
+eq('빈 데이터', [none.overdue.length, none.soon.length, none.inProgress.length, none.today.length, none.absent.length, none.unassigned], [0, 0, 0, 0, 0, 0])
 
 console.log(`${pass}/${pass + fail} 통과`)
 if (fail) process.exit(1)

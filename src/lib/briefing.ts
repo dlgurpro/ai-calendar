@@ -4,13 +4,11 @@ import type { LabelKind, Schedule } from './types'
 export interface Briefing {
   /** 마감이 지났는데 끝나지 않은 할 일 (오래된 순) */
   overdue: Schedule[]
-  /** 오늘이 마감인 할 일 */
-  dueToday: Schedule[]
   /** 내일~7일 안에 마감인 할 일 */
   soon: Schedule[]
   /** 진행 중인 업무 (위 목록에 이미 있는 것은 뺌) */
   inProgress: Schedule[]
-  /** 오늘 있는 일정 (할 일·부재 제외, 시간 순) */
+  /** 오늘 일정: 오늘 걸친 일반 일정 + 오늘이 마감인 끝나지 않은 할 일 (부재 제외, 시간 순) */
   today: Schedule[]
   /** 오늘 부재 중인 팀원의 연차·휴가 일정 */
   absent: Schedule[]
@@ -34,11 +32,10 @@ export function buildBriefing(items: Schedule[], today: string, kindOf: (categor
   const listed = new Set([...overdue, ...dueToday, ...soon].map((s) => s.id))
   const inProgress = items.filter((s) => s.status === 'in_progress' && !listed.has(s.id)).sort(byEnd)
 
-  const todayList = items
-    .filter((s) => covers(s) && kindOf(s.category) === 'normal')
+  const todayList = [...items.filter((s) => covers(s) && kindOf(s.category) === 'normal'), ...dueToday]
     .sort((a, b) => (a.start_time ?? '99').localeCompare(b.start_time ?? '99'))
   const absent = items.filter((s) => covers(s) && kindOf(s.category) === 'leave')
   const unassigned = open.filter((s) => s.assignee_names.length === 0 && diffDays(s.end_date, today) <= 7).length
 
-  return { overdue, dueToday, soon, inProgress, today: todayList, absent, unassigned }
+  return { overdue, soon, inProgress, today: todayList, absent, unassigned }
 }
