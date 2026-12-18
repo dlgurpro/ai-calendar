@@ -43,7 +43,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
 
   /** 위쪽 숫자 요약 타일 */
   const Tile = ({ n, label, cls }: { n: number; label: string; cls: string }) => (
-    <div className={`flex flex-col items-center rounded-2xl py-2.5 ${n > 0 ? cls : 'bg-slate-50 text-slate-300 dark:bg-neutral-700/40 dark:text-neutral-500'}`}>
+    <div className={`flex flex-col items-center rounded-2xl py-2.5 [@media(max-height:760px)]:py-1.5 ${n > 0 ? cls : 'bg-slate-50 text-slate-300 dark:bg-neutral-700/40 dark:text-neutral-500'}`}>
       <span className="text-xl font-bold leading-none tabular-nums">{n}</span>
       <span className="mt-1 text-[11px] font-medium">{label}</span>
     </div>
@@ -54,14 +54,14 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
     const label = labelOf(s.category)
     return (
       <li key={s.id}>
-        <button onClick={() => onOpenSchedule(s)} className="flex w-full items-stretch gap-3 px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-neutral-700/50">
+        <button onClick={() => onOpenSchedule(s)} className="flex w-full items-stretch gap-3 px-3 py-2.5 text-left [@media(max-height:760px)]:py-1.5 hover:bg-slate-50 dark:hover:bg-neutral-700/50">
           <span className={`w-1 shrink-0 rounded-full ${label.style.bar}`} />
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-2">
               <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug">{s.title}</span>
               {right && <span className="mt-0.5 shrink-0">{right}</span>}
             </span>
-            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs [@media(max-height:760px)]:mt-0.5">
               <span className={`font-semibold ${label.style.text}`}>{label.name}</span>
               {meta && <span className="text-slate-400 dark:text-neutral-400">{meta}</span>}
               <span className="ml-auto flex flex-wrap justify-end gap-1">
@@ -84,8 +84,8 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
 
   const section = (title: string, list: Schedule[], renderRow: (s: Schedule) => React.ReactNode, accent: string) =>
     list.length > 0 && (
-      <section className="mt-3 overflow-hidden rounded-2xl border border-line dark:border-neutral-600">
-        <h3 className="flex items-center gap-2 border-b border-line bg-slate-50 px-3 py-2 text-xs font-bold dark:border-neutral-600 dark:bg-neutral-700/40">
+      <section className="mt-3 [@media(max-height:760px)]:mt-2 overflow-hidden rounded-2xl border border-line dark:border-neutral-600">
+        <h3 className="flex items-center gap-2 border-b border-line bg-slate-50 px-3 py-2 [@media(max-height:760px)]:py-1 text-xs font-bold dark:border-neutral-600 dark:bg-neutral-700/40">
           <span className={`h-2 w-2 rounded-full ${accent}`} />
           {title}
           <span className="ml-auto font-semibold tabular-nums text-slate-400">{list.length}</span>
@@ -99,7 +99,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
 
   const sections = (x: Briefing) => (
     <>
-<div className="mt-3 grid grid-cols-4 gap-2">
+<div className="mt-3 [@media(max-height:760px)]:mt-2 grid grid-cols-4 gap-2">
           <Tile n={x.overdue.length} label="지연" cls="bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" />
           <Tile n={x.today.length} label="오늘 일정" cls="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" />
           <Tile n={x.absent.length} label="부재" cls="bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
@@ -136,9 +136,9 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
         role="dialog"
         aria-label="오늘의 브리핑"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(88dvh,680px)] w-full max-w-md flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
+        className="flex max-h-[94dvh] min-h-[min(360px,94dvh)] w-full max-w-md flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
       >
-        <div className="px-5 pb-1 pt-5">
+        <div className="px-5 pb-1 pt-5 [@media(max-height:760px)]:pt-3">
           <div className="flex items-center gap-3">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-500 text-white">
               <CalendarCheck2 size={22} />
@@ -154,7 +154,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
         </div>
 
         {/* 탭: 스크롤 영역 밖에 고정해서 어디를 보고 있어도 바로 전환할 수 있게 함 */}
-        <div role="tablist" className="mx-5 mt-3 flex rounded-full bg-slate-100 p-0.5 dark:bg-neutral-700/60">
+        <div role="tablist" className="mx-5 mt-3 [@media(max-height:760px)]:mt-1.5 flex rounded-full bg-slate-100 p-0.5 dark:bg-neutral-700/60">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -173,7 +173,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
         </div>
 
         {/* key 로 탭마다 새로 그려서 스크롤이 맨 위에서 시작하게 함 */}
-        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-1">
+        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-1 [@media(max-height:760px)]:pb-2">
           {waiting > 0 && (
             <button
               onClick={onOpenInvite}
@@ -198,7 +198,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
           {tab === 'team' && empty && waiting === 0 && <p className="py-12 text-center text-sm text-slate-400">오늘은 챙길 일이 없어요. 좋은 하루 보내세요.</p>}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line px-5 py-3 dark:border-neutral-600">
+        <div className="flex items-center gap-2 border-t border-line px-5 py-3 [@media(max-height:760px)]:py-2 dark:border-neutral-600">
           <button
             onClick={() => {
               onAuto(!auto)
