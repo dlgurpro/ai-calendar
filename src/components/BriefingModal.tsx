@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { CalendarCheck2, ChevronDown, User, UserPlus, Users, X } from 'lucide-react'
+import { useMemo } from 'react'
+import { CalendarCheck2, User, UserPlus, Users, X } from 'lucide-react'
 import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
 import { buildBriefing, type Briefing } from '../lib/briefing'
@@ -123,46 +123,17 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
     </>
   )
 
-  /** 아코디언: 한 번에 하나만 펼친다 (하나를 펼치면 다른 하나는 닫힘, 펼친 걸 다시 누르면 둘 다 접힘).
-   *  처음에는 내 담당을 펼치고, 내 담당이 없으면 팀 전체를 펼친다. 접어도 제목 줄에 건수 요약을 보여준다 */
-  const [opened, setOpened] = useState<'mine' | 'team' | null>(() => (me && total(mine) > 0 ? 'mine' : 'team'))
-  const openMine = opened === 'mine'
-  const openTeam = opened === 'team'
-
-  const group = (title: string, icon: React.ReactNode, x: Briefing, open: boolean, toggle: () => void, body: React.ReactNode) => {
-    const chip = (n: number, label: string, cls: string) => n > 0 && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label} {n}</span>
-    return (
-      <div className={`mt-3 overflow-hidden rounded-2xl border-2 transition-colors ${open ? 'border-brand-300 dark:border-brand-500/50' : 'border-slate-200 dark:border-neutral-600'}`}>
-        <button
-          onClick={toggle}
-          aria-expanded={open}
-          className={`block w-full px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${
-            open ? 'bg-brand-50 hover:bg-[#E0F5EA] dark:bg-brand-500/10 dark:hover:bg-brand-500/15' : 'bg-white hover:bg-slate-50 dark:bg-neutral-800 dark:hover:bg-neutral-700/50'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${open ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>{icon}</span>
-            <span className="whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
-            <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
-            <span className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-slate-500 dark:text-neutral-300">
-              {open ? '접기' : '펼치기'}
-              <ChevronDown size={18} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-            </span>
-          </span>
-          {/* 접었을 때만, 제목 아래 한 줄로 항목별 건수 요약 */}
-          {!open && total(x) > 0 && (
-            <span className="mt-2 flex flex-wrap items-center gap-1.5 pl-[38px]">
-              {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
-              {chip(x.today.length, '오늘', 'bg-brand-50 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
-              {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
-              {chip(x.soon.length, '이번 주', 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300')}
-            </span>
-          )}
-        </button>
-        {open && <div className="px-3 pb-3">{body}</div>}
+  /** 묶음 하나: 제목 줄(아이콘·이름·건수) + 본문. 항상 펼쳐 두고 위아래로 이어서 보여준다 (접고 펴느라 스크롤을 오가지 않게 아코디언은 쓰지 않음) */
+  const group = (title: string, icon: React.ReactNode, x: Briefing, body: React.ReactNode) => (
+    <div className="mt-3 overflow-hidden rounded-2xl border-2 border-brand-300 dark:border-brand-500/50">
+      <div className="flex items-center gap-2.5 bg-brand-50 px-3.5 py-3 dark:bg-brand-500/10">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white">{icon}</span>
+        <span className="whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
+        <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
       </div>
-    )
-  }
+      <div className="px-3 pb-3">{body}</div>
+    </div>
+  )
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={onClose}>
@@ -202,16 +173,12 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               '내 담당',
               <User size={15} />,
               mine,
-              openMine,
-              () => setOpened(openMine ? null : 'mine'),
               total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine),
             )}
           {group(
             '팀 전체',
             <Users size={15} />,
             b,
-            openTeam,
-            () => setOpened(openTeam ? null : 'team'),
             <>
               {sections(b)}
               {b.unassigned > 0 && (
