@@ -176,6 +176,8 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   if (hasDate) cut(new RegExp(`(?<![가-힣])${DOW}요일`, 'g'))
 
   // ---- 시간 ----
+  // "2시부터 (3시까지)" 처럼 괄호로 감싼 시각은 괄호를 걷어 낸다. (제목의 "(정은)" 같은 괄호는 그대로 둠)
+  text = text.replace(/\(\s*((?:오전|오후|아침|저녁|밤|새벽|낮)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분|\s*반)?(?:\s*까지)?)\s*\)/g, ' $1 ')
   let time: string | null = null
   let endTime: string | null = null
   const AP = '오전|오후|아침|저녁|밤|새벽|낮'
@@ -245,8 +247,16 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     const t = n.replace(new RegExp(`(?:${TITLES})$`), '')
     return t.length >= 2 ? t : n
   }
+  // "담당자는 홍길동", "담당 홍길동", "홍길동 담당" 처럼 담당자를 직접 말한 경우를 가장 먼저 읽는다
+  const NAMES = `((?:[가-힣]{2,4}\\s*[,/·&、]\\s*)*[가-힣]{2,4})`
+  const explicit =
+    text.match(new RegExp(`담당(?:자)?\\s*(?:은|는|이|가|:|：)?\\s*${NAMES}\\s*(?:${TITLES})?님?`)) ??
+    text.match(new RegExp(`${NAMES}\\s*(?:${TITLES})?님?\\s*담당(?:자)?(?![가-힣])`))
   const a = text.match(new RegExp(`([가-힣]{2,4})\\s*(?:${TITLES})?님`))
-  if (a && !NOT_NAME.test(a[1]) && !ONLY_TITLE.test(a[1])) {
+  if (explicit && !NOT_NAME.test(explicit[1])) {
+    for (const n of explicit[1].split(/\s*[,/·&、]\s*/)) if (n) assignee_names.push(stripTitle(n))
+    text = text.replace(explicit[0], ' ')
+  } else if (a && !NOT_NAME.test(a[1]) && !ONLY_TITLE.test(a[1])) {
     assignee_names.push(stripTitle(a[1]))
   } else {
     const b = text.match(new RegExp(`((?:[가-힣]{2,4}\\s*[,/·&、]\\s*)*[가-힣]{2,4})\\s*(?:${TITLES})?님?\\s*(?:은|는|이|가)?\\s*(?:연차|휴가|반차|시간차)`))
