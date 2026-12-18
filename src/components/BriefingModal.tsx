@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { CalendarCheck2, UserPlus, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { CalendarCheck2, ChevronDown, UserPlus, X } from 'lucide-react'
 import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
 import { buildBriefing, type Briefing } from '../lib/briefing'
@@ -122,13 +122,32 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
     </>
   )
 
-  /** 내 담당 / 팀 구분 제목 */
-  const GroupTitle = ({ text, n }: { text: string; n: number }) => (
-    <h2 className="mt-5 flex items-baseline gap-1.5 text-[13px] font-bold tracking-tight text-slate-700 dark:text-neutral-100">
-      {text}
-      <span className="text-xs font-semibold tabular-nums text-slate-400">{n}</span>
-    </h2>
-  )
+  /** 아코디언: 내 담당은 처음에 펼치고 팀 전체는 접어 둔다 (내 담당이 없으면 팀 전체를 펼침). 접어도 제목 줄에 건수 요약을 보여준다 */
+  const [openMine, setOpenMine] = useState(true)
+  const [openTeam, setOpenTeam] = useState(() => !me || total(mine) === 0)
+
+  const group = (title: string, x: Briefing, open: boolean, toggle: () => void, body: React.ReactNode) => {
+    const chip = (n: number, label: string, cls: string) => n > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{label} {n}</span>
+    return (
+      <div className="mt-3">
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex w-full items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-left hover:bg-slate-100 dark:bg-neutral-700/40 dark:hover:bg-neutral-700/70"
+        >
+          <span className="text-[13px] font-bold tracking-tight">{title}</span>
+          <span className="text-xs font-semibold tabular-nums text-slate-400">{total(x)}</span>
+          <span className="ml-auto flex items-center gap-1">
+            {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
+            {chip(x.today.length, '오늘', 'bg-brand-100 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
+            {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
+          </span>
+          <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && body}
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={onClose}>
@@ -163,18 +182,27 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               승인을 기다리는 가입 신청 {waiting}건
             </button>
           )}
-          {me && (
+          {me &&
+            group(
+              '내 담당',
+              mine,
+              openMine,
+              () => setOpenMine(!openMine),
+              total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine),
+            )}
+          {group(
+            '팀 전체',
+            b,
+            openTeam,
+            () => setOpenTeam(!openTeam),
             <>
-              <GroupTitle text="내 담당" n={total(mine)} />
-              {total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine)}
-              <GroupTitle text="팀 전체" n={total(b)} />
-            </>
-          )}
-          {sections(b)}
-          {b.unassigned > 0 && (
-            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-              담당자가 없는 마감이 {b.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
-            </p>
+              {sections(b)}
+              {b.unassigned > 0 && (
+                <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                  담당자가 없는 마감이 {b.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
+                </p>
+              )}
+            </>,
           )}
           {empty && waiting === 0 && <p className="py-12 text-center text-sm text-slate-400">오늘은 챙길 일이 없어요. 좋은 하루 보내세요.</p>}
         </div>
