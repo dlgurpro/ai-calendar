@@ -1,0 +1,53 @@
+import { DOW, dayNum, parseDate, weekOf } from '../lib/dates'
+import type { Schedule } from '../lib/types'
+import { ScheduleCard } from './common'
+import { Plus } from 'lucide-react'
+
+interface Props {
+  cursor: string
+  today: string
+  items: Schedule[]
+  onCreate: (d: string) => void
+  onOpen: (s: Schedule) => void
+  onToggle: (s: Schedule, done: boolean) => void
+}
+
+export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: Props) {
+  const days = weekOf(cursor)
+  return (
+    <div className="grid h-full grid-cols-1 overflow-y-auto md:grid-cols-7 md:overflow-hidden">
+      {days.map((d) => {
+        const list = items
+          .filter((s) => s.start_date <= d && s.end_date >= d)
+          .sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.category.localeCompare(b.category))
+        const dow = parseDate(d).getDay()
+        const isToday = d === today
+        return (
+          <section key={d} className="flex min-h-0 flex-col border-b border-line md:border-b-0 md:border-r dark:border-slate-800">
+            <header className="flex items-center justify-between px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
+                    isToday ? 'bg-sky-500 text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : ''
+                  }`}
+                >
+                  {dayNum(d)}
+                </span>
+                <span className="text-xs text-slate-400">{DOW[dow]}</span>
+              </div>
+              <button onClick={() => onCreate(d)} aria-label="일정 추가" className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800">
+                <Plus size={16} />
+              </button>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-3 md:pb-24">
+              {list.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-slate-600">일정 없음</p>}
+              {list.map((s) => (
+                <ScheduleCard key={s.id} s={s} today={today} dense onOpen={onOpen} onToggle={onToggle} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}

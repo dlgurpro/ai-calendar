@@ -1,0 +1,139 @@
+-- 팀 공유 캘린더 스키마 (Supabase SQL Editor에서 실행)
+
+create extension if not exists "pgcrypto";
+
+-- 1. 팀 ---------------------------------------------------------------
+create table if not exists public.teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 8),
+  created_at timestamptz not null default now()
+);
+
+-- 2. 팀 멤버 ----------------------------------------------------------
+create table if not exists public.team_members (
+  team_id uuid not null references public.teams(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  display_name text not null,
+  role text not null default 'member' check (role in ('owner', 'member')),
+  color text,
+  primary key (team_id, user_id)
+);
+
+-- 3. 일정 -------------------------------------------------------------
+create table if not exists public.schedules (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null references public.teams(id) on delete cascade,
+  title text not null,
+  category text not null default 'etc' check (category in ('deadline', 'work', 'leave', 'etc')),
+  start_date date not null,
+  end_date date not null,
+  start_time time,
+  end_time time,
+  is_all_day boolean not null default false,
+  is_completed boolean not null default false,
+  status text not null default 'todo' check (status in ('todo', 'in_progress', 'done')),
+  assignee_names text[] not null default '{}',
+  memo text,
+  created_by uuid references auth.users(id) default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (end_date >= start_date)
+);
+
+-- 기존 DB에 이미 schedules 테이블이 있는 경우의 마이그레이션
+alter table public.schedules
+  add column if not exists status text not null default 'todo'
+  check (status in ('todo', 'in_progress', 'done'));
+update public.schedules set status = 'done' where is_completed and status <> 'done';
+
+create index if not exists schedules_team_date_idx on public.schedules (team_id, start_date, end_date);
+create index if not exists schedules_team_status_idx on public.schedules (team_id, status);
+
+-- status <-> is_completed 양방향 동기화 + updated_at 갱신
+create or replace function public.sync_schedule_status()
+returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.status = 'done' then
+      new.is_completed := true;
+    elsif new.is_completed then
+      new.status := 'done';
+    end if;
+  else
+    if new.status is distinct from old.status then
+      new.is_completed := (new.status = 'done');
+    elsif new.is_completed is distinct from old.is_completed then
+      if new.is_completed then
+        new.status := 'done';
+      elsif old.status = 'done' then
+        new.status := 'todo';
+      end if;
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists schedules_sync_status on public.schedules;
+create trigger schedules_sync_status
+  before insert or update on public.schedules
+  for each row execute function public.sync_schedule_status();
+
+-- 4. RLS --------------------------------------------------------------
+create or replace function public.is_team_member(tid uuid)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid());
+$$;
+
+alter table public.teams enable row level security;
+alter table public.team_members enable row level security;
+alter table public.schedules enable row level security;
+
+drop policy if exists teams_select on public.teams;
+create policy teams_select on public.teams for select using (public.is_team_member(id));
+
+drop policy if exists members_select on public.team_members;
+create policy members_select on public.team_members for select using (public.is_team_member(team_id));
+
+drop policy if exists schedules_select on public.schedules;
+drop policy if exists schedules_insert on public.schedules;
+drop policy if exists schedules_update on public.schedules;
+drop policy if exists schedules_delete on public.schedules;
+create policy schedules_select on public.schedules for select using (public.is_team_member(team_id));
+create policy schedules_insert on public.schedules for insert with check (public.is_team_member(team_id));
+create policy schedules_update on public.schedules for update
+  using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
+create policy schedules_delete on public.schedules for delete using (public.is_team_member(team_id));
+
+-- 팀 생성 / 초대코드로 참여 (RLS를 우회해야 하므로 security definer RPC로 제공)
+create or replace function public.create_team(team_name text, member_name text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  insert into public.teams (name) values (team_name) returning id into tid;
+  insert into public.team_members (team_id, user_id, display_name, role)
+    values (tid, auth.uid(), member_name, 'owner');
+  return tid;
+end $$;
+
+create or replace function public.join_team(code text, member_name text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select id into tid from public.teams where invite_code = code;
+  if tid is null then raise exception 'invalid invite code'; end if;
+  insert into public.team_members (team_id, user_id, display_name)
+    values (tid, auth.uid(), member_name)
+    on conflict (team_id, user_id) do update set display_name = excluded.display_name;
+  return tid;
+end $$;
+
+-- 5. Realtime ---------------------------------------------------------
+alter table public.schedules replica identity full;
+do $$ begin
+  alter publication supabase_realtime add table public.schedules;
+exception when duplicate_object then null;
+end $$;

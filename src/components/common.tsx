@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react'
+import { Check } from 'lucide-react'
+import { CATEGORY_STYLE, type Schedule } from '../lib/types'
+import { ddayInfo, hhmm } from '../lib/dates'
+
+export function useMedia(query: string) {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setMatch(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return match
+}
+
+export function CheckBox({
+  checked,
+  onChange,
+  onBar = false,
+  className = '',
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  /** 컬러 막대 위(흰색 테두리) 여부 */
+  onBar?: boolean
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label="완료 체크"
+      onClick={(e) => {
+        e.stopPropagation()
+        onChange(!checked)
+      }}
+      className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[4px] border transition ${
+        onBar
+          ? checked
+            ? 'border-white bg-white/90 text-slate-700'
+            : 'border-white/80 bg-transparent'
+          : checked
+            ? 'border-slate-400 bg-slate-400 text-white dark:border-slate-500 dark:bg-slate-500'
+            : 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-600 dark:bg-slate-800'
+      } ${className}`}
+    >
+      {checked && <Check size={10} strokeWidth={3.5} />}
+    </button>
+  )
+}
+
+/** 체크박스를 보여줄 일정(마감/업무) */
+export const hasCheck = (s: Schedule) => s.category === 'deadline' || s.category === 'work'
+
+/** 마감 임박(D-3 이내)/지연 카드용 붉은 D-day 배지. 완료된 일정은 표시하지 않음 */
+export function DdayBadge({ s, today, always = false }: { s: Schedule; today: string; always?: boolean }) {
+  if (s.is_completed || !hasCheck(s)) return null
+  const { diff, label } = ddayInfo(s.end_date, today)
+  if (!always && diff > 3) return null
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-tight text-white ${
+        diff < 0 ? 'bg-rose-600' : diff === 0 ? 'bg-rose-500' : 'bg-rose-400'
+      }`}
+    >
+      {label}
+    </span>
+  )
+}
+
+export function CategoryDot({ s, className = '' }: { s: Schedule; className?: string }) {
+  return <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_STYLE[s.category].dot} ${className}`} />
+}
+
+export function timeLabel(s: Schedule) {
+  if (!s.start_time) return ''
+  return s.end_time ? `${hhmm(s.start_time)}–${hhmm(s.end_time)}` : hhmm(s.start_time)
+}
+
+/** 일정 한 줄 카드 (사이드 패널 / 모바일 리스트 / 주간 뷰 공용) */
+export function ScheduleCard({
+  s,
+  today,
+  onOpen,
+  onToggle,
+  dense = false,
+}: {
+  s: Schedule
+  today: string
+  onOpen: (s: Schedule) => void
+  onToggle: (s: Schedule, done: boolean) => void
+  dense?: boolean
+}) {
+  const st = CATEGORY_STYLE[s.category]
+  return (
+    <div
+      onClick={() => onOpen(s)}
+      className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-white ${
+        dense ? 'p-2' : 'p-3'
+      } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:border-slate-600`}
+    >
+      <span className={`mt-1 h-8 w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'h-6' : ''}`} />
+      <div className={`min-w-0 flex-1 ${s.is_completed ? 'line-through opacity-45' : ''}`}>
+        <div className="flex items-center gap-1.5">
+          <span className={`text-[11px] font-semibold ${st.text}`}>{st.label}</span>
+          {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
+          {s.end_date > s.start_date && (
+            <span className="text-[11px] text-slate-400">
+              {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
+            </span>
+          )}
+        </div>
+        <div className="truncate text-sm font-medium">{s.title}</div>
+        {s.assignee_names.length > 0 && <div className="truncate text-xs text-slate-400">{s.assignee_names.join(', ')}</div>}
+      </div>
+      <div className="flex items-center gap-2">
+        <DdayBadge s={s} today={today} />
+        {hasCheck(s) && <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} className="mt-0.5 !h-4 !w-4" />}
+      </div>
+    </div>
+  )
+}

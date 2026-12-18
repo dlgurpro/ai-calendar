@@ -1,0 +1,190 @@
+import { useEffect, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
+import { supabase } from './lib/supabase'
+import { useSchedules } from './lib/store'
+import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
+import type { NewSchedule, Schedule, Status } from './lib/types'
+import { TopBar, type CatFilter, type View } from './components/TopBar'
+import { MonthView } from './components/MonthView'
+import { WeekView } from './components/WeekView'
+import { BoardView } from './components/BoardView'
+import { MobileCalendar } from './components/MobileCalendar'
+import { DayList } from './components/DayList'
+import { InputBar } from './components/InputBar'
+import { ScheduleModal, type ModalTarget } from './components/ScheduleModal'
+import { AuthGate } from './components/AuthGate'
+import { useMedia } from './components/common'
+
+export default function App() {
+  if (!supabase) return <Main teamId={null} />
+  return <AuthGate>{(teamId) => <Main teamId={teamId} />}</AuthGate>
+}
+
+const blank = (date: string): NewSchedule => ({
+  title: '',
+  category: 'work',
+  start_date: date,
+  end_date: date,
+  start_time: null,
+  end_time: null,
+  is_all_day: false,
+  is_completed: false,
+  status: 'todo',
+  assignee_names: [],
+  memo: null,
+})
+
+function Main({ teamId }: { teamId: string | null }) {
+  const { items, add, update, remove } = useSchedules(teamId)
+  const today = todayStr()
+  const [cursor, setCursor] = useState(today)
+  const [selected, setSelected] = useState(today)
+  const [view, setView] = useState<View>('month')
+  const [filter, setFilter] = useState<CatFilter>('all')
+  const [hideDone, setHideDone] = useState(false)
+  const [query, setQuery] = useState('')
+  const [boardAll, setBoardAll] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [modal, setModal] = useState<ModalTarget | null>(null)
+  const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
+
+  const isXl = useMedia('(min-width: 1280px)')
+  const isMd = useMedia('(min-width: 768px)')
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.setItem('theme', dark ? 'dark' : 'light')
+  }, [dark])
+
+  // 카테고리 필터 + 검색 (보드 뷰는 완료 컬럼이 있으므로 '완료 숨기기'를 적용하지 않음)
+  const base = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return items.filter(
+      (s) =>
+        (filter === 'all' || s.category === filter) &&
+        (!q || [s.title, s.memo ?? '', ...s.assignee_names].some((t) => t.toLowerCase().includes(q))),
+    )
+  }, [items, filter, query])
+  const visible = useMemo(() => (hideDone ? base.filter((s) => !s.is_completed) : base), [base, hideDone])
+
+  const toggle = (s: Schedule, done: boolean) => update(s.id, { is_completed: done })
+  const move = (s: Schedule, status: Status) => update(s.id, { status })
+  const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
+  const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
+
+  const shift = (dir: 1 | -1) => setCursor((c) => (view === 'week' ? addDays(c, 7 * dir) : addMonths(c, dir)))
+  const goToday = () => {
+    setCursor(today)
+    setSelected(today)
+  }
+  const select = (d: string) => {
+    setSelected(d)
+    if (monthOf(d) !== monthOf(cursor) && view === 'month') setCursor(d)
+  }
+
+  const title = useMemo(() => {
+    const d = parseDate(cursor)
+    if (view === 'week') {
+      const w = weekOf(cursor)
+      const a = parseDate(w[0])
+      const b = parseDate(w[6])
+      return `${a.getMonth() + 1}.${a.getDate()} – ${b.getMonth() + 1}.${b.getDate()}`
+    }
+    return `${d.getFullYear()}년 ${d.getMonth() + 1}월`
+  }, [cursor, view])
+
+  const dayList = (sections: boolean) => (
+    <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
+  )
+  const input = (cls = '') => (
+    <InputBar today={today} className={cls} onSubmit={(d) => add(d)} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
+  )
+
+  return (
+    <div className="flex h-full flex-col bg-white dark:bg-slate-900">
+      <TopBar
+        title={title}
+        view={view}
+        onView={setView}
+        onToday={goToday}
+        onPrev={() => shift(-1)}
+        onNext={() => shift(1)}
+        filter={filter}
+        onFilter={setFilter}
+        hideDone={hideDone}
+        onHideDone={setHideDone}
+        query={query}
+        onQuery={setQuery}
+        dark={dark}
+        onDark={() => setDark(!dark)}
+        onDrawer={() => setDrawer(!drawer)}
+      />
+
+      <div className="flex min-h-0 flex-1">
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          {view === 'board' ? (
+            <BoardView
+              items={filter === 'all' ? base : base}
+              today={today}
+              showAll={boardAll || filter !== 'all'}
+              onShowAll={setBoardAll}
+              onOpen={open}
+              onMove={move}
+            />
+          ) : view === 'month' ? (
+            isMd ? (
+              <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} onToggle={toggle} />
+            ) : (
+              <div className="h-full overflow-y-auto pb-40">
+                <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} />
+                <div className="border-t border-line dark:border-slate-800">{dayList(false)}</div>
+              </div>
+            )
+          ) : (
+            <div className="h-full pb-32 xl:pb-0">
+              <WeekView cursor={cursor} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
+            </div>
+          )}
+        </main>
+
+        {/* PC 우측 슬림 패널 */}
+        {isXl && (
+          <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-slate-800">
+            <div className="min-h-0 flex-1 overflow-y-auto">{dayList(true)}</div>
+            {input('border-t border-line p-4 dark:border-slate-800')}
+          </aside>
+        )}
+      </div>
+
+      {/* 태블릿 드로어 */}
+      {!isXl && isMd && drawer && (
+        <div className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawer(false)}>
+          <aside onClick={(e) => e.stopPropagation()} className="absolute inset-y-0 right-0 w-80 overflow-y-auto bg-white shadow-2xl dark:bg-slate-900">
+            <button onClick={() => setDrawer(false)} aria-label="닫기" className="absolute right-3 top-3 rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <X size={16} />
+            </button>
+            {dayList(true)}
+          </aside>
+        </div>
+      )}
+
+      {/* xl 미만: 하단 고정 입력 바 */}
+      {!isXl && (
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-3 pb-3 pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+          {input('mx-auto max-w-2xl')}
+        </div>
+      )}
+
+      {modal && (
+        <ScheduleModal
+          key={modal.mode === 'edit' ? modal.schedule.id : 'new'}
+          target={modal}
+          onClose={() => setModal(null)}
+          onCreate={add}
+          onUpdate={update}
+          onDelete={remove}
+        />
+      )}
+    </div>
+  )
+}

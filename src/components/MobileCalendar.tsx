@@ -1,0 +1,63 @@
+import { CATEGORY_STYLE, type Category, type Schedule } from '../lib/types'
+import { DOW, dayNum, monthGrid, monthOf } from '../lib/dates'
+
+interface Props {
+  cursor: string
+  selected: string
+  today: string
+  items: Schedule[]
+  onSelect: (d: string) => void
+}
+
+/** 스마트폰용 미니 달력: 날짜 아래 카테고리별 컬러 점 */
+export function MobileCalendar({ cursor, selected, today, items, onSelect }: Props) {
+  const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === monthOf(cursor))
+  const cur = monthOf(cursor)
+  return (
+    <div className="px-2 pb-2">
+      <div className="grid grid-cols-7 py-1 text-center text-[11px] font-medium text-slate-400">
+        {DOW.map((d, i) => (
+          <div key={d} className={i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : ''}>
+            {d}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-y-0.5">
+        {weeks.flat().map((d, i) => {
+          const cats = [...new Set(items.filter((s) => s.start_date <= d && s.end_date >= d).map((s) => s.category))] as Category[]
+          const isSel = d === selected
+          const isToday = d === today
+          const dow = i % 7
+          return (
+            <button
+              key={d}
+              onClick={() => onSelect(d)}
+              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-sky-50 dark:bg-sky-500/15' : ''}`}
+            >
+              <span
+                className={`grid h-6 w-6 place-items-center rounded-full text-[13px] font-semibold ${
+                  isToday
+                    ? 'bg-sky-500 text-white'
+                    : monthOf(d) !== cur
+                      ? 'text-slate-300 dark:text-slate-600'
+                      : dow === 0
+                        ? 'text-rose-500'
+                        : dow === 6
+                          ? 'text-sky-500'
+                          : ''
+                }`}
+              >
+                {dayNum(d)}
+              </span>
+              <span className="flex h-1.5 gap-0.5">
+                {cats.slice(0, 3).map((c) => (
+                  <span key={c} className={`h-1.5 w-1.5 rounded-full ${CATEGORY_STYLE[c].dot}`} />
+                ))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
