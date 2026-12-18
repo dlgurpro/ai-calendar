@@ -123,9 +123,11 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
     </>
   )
 
-  /** 아코디언: 내 담당은 처음에 펼치고 팀 전체는 접어 둔다 (내 담당이 없으면 팀 전체를 펼침). 접어도 제목 줄에 건수 요약을 보여준다 */
-  const [openMine, setOpenMine] = useState(true)
-  const [openTeam, setOpenTeam] = useState(() => !me || total(mine) === 0)
+  /** 아코디언: 한 번에 하나만 펼친다 (하나를 펼치면 다른 하나는 닫힘, 펼친 걸 다시 누르면 둘 다 접힘).
+   *  처음에는 내 담당을 펼치고, 내 담당이 없으면 팀 전체를 펼친다. 접어도 제목 줄에 건수 요약을 보여준다 */
+  const [opened, setOpened] = useState<'mine' | 'team' | null>(() => (me && total(mine) > 0 ? 'mine' : 'team'))
+  const openMine = opened === 'mine'
+  const openTeam = opened === 'team'
 
   const group = (title: string, icon: React.ReactNode, x: Briefing, open: boolean, toggle: () => void, body: React.ReactNode) => {
     const chip = (n: number, label: string, cls: string) => n > 0 && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label} {n}</span>
@@ -201,7 +203,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               <User size={15} />,
               mine,
               openMine,
-              () => setOpenMine(!openMine),
+              () => setOpened(openMine ? null : 'mine'),
               total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine),
             )}
           {group(
@@ -209,7 +211,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
             <Users size={15} />,
             b,
             openTeam,
-            () => setOpenTeam(!openTeam),
+            () => setOpened(openTeam ? null : 'team'),
             <>
               {sections(b)}
               {b.unassigned > 0 && (
