@@ -16,8 +16,8 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
   const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === monthOf(cursor))
   const cur = monthOf(cursor)
   return (
-    <div className="px-2 pb-2">
-      <div className="grid grid-cols-7 py-1 text-center text-[11px] font-medium text-slate-400">
+    <div className="px-2 pb-1">
+      <div className="grid grid-cols-7 pb-0.5 text-center text-[11px] font-medium text-slate-400">
         {DOW.map((d, i) => (
           <div key={d} className={i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : ''}>
             {d}
@@ -34,10 +34,10 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
             <button
               key={d}
               onClick={() => onSelect(d)}
-              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-slate-100 dark:bg-neutral-700/50' : ''}`}
+              className={`flex h-[34px] flex-col items-center justify-start gap-0.5 rounded-xl pt-0.5 ${isSel ? 'bg-slate-100 dark:bg-neutral-700/50' : ''}`}
             >
               <span
-                className={`grid h-6 w-6 place-items-center rounded-full text-[13px] font-semibold ${
+                className={`grid h-[22px] w-[22px] place-items-center rounded-full text-[13px] font-semibold ${
                   isToday
                     ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                     : monthOf(d) !== cur
