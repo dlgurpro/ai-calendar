@@ -125,13 +125,18 @@ function WeekRow({
       {week.map((d, i) => {
         const inMonth = monthOf(d) === curMonth
         const isSel = d === selected
+        const isToday = d === today
         return (
           <div
             key={d}
             onClick={() => onSelect(d)}
             onDoubleClick={() => onCreate(d)}
             className={`group border-r border-line transition dark:border-slate-800 ${i === 6 ? 'border-r-0' : ''} ${
-              isSel ? 'bg-slate-50 dark:bg-slate-800/50' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+              isToday
+                ? 'bg-brand-50 dark:bg-brand-500/10'
+                : isSel
+                  ? 'bg-slate-50 dark:bg-slate-800/50'
+                  : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
             }`}
             style={{ gridColumn: i + 1, gridRow: `1 / span ${laneCount + 2}` }}
           />
@@ -151,7 +156,7 @@ function WeekRow({
             <span
               className={`grid ${z.date} place-items-center rounded-full px-1 font-medium ${
                 isToday
-                  ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900'
+                  ? 'font-bold text-brand-600 dark:text-brand-400'
                   : !inMonth
                     ? 'text-slate-300 dark:text-slate-600'
                     : i === 0
