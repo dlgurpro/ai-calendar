@@ -67,8 +67,8 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   }
   useEffect(() => {
     if (!loaded || !me.ready || !briefAuto) return
-    if (localStorage.getItem('briefing-last') === today) return
-    localStorage.setItem('briefing-last', today)
+    if (localStorage.getItem('briefing-seen') === today) return
+    localStorage.setItem('briefing-seen', today)
     setBriefOpen(true)
   }, [loaded, me.ready, briefAuto, today])
   const [cursor, setCursor] = useState(today)
