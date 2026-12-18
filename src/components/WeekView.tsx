@@ -25,13 +25,13 @@ export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: P
         return (
           <section
             key={d}
-            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-slate-800 ${isToday ? 'bg-brand-500/20 shadow-[inset_0_3px_0_#22C070] dark:bg-brand-500/25' : ''}`}
+            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-slate-800 ${isToday ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400' : ''}`}
           >
             <header className="flex items-center justify-between px-3 py-2">
               <div className="flex items-center gap-2">
                 <span
                   className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
-                    isToday ? 'font-bold text-brand-600 dark:text-brand-400' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : ''
+                    isToday ? 'font-bold text-brand-600 dark:text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : ''
                   }`}
                 >
                   {dayNum(d)}
