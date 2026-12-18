@@ -17,6 +17,9 @@ interface Props {
   members: Member[]
 }
 
+/** 입력이 빠졌을 때 칸 테두리 */
+const bd = '!border-rose-400 ring-2 ring-rose-200 dark:ring-rose-500/30'
+
 const inputCls =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600 dark:bg-neutral-700'
 
@@ -33,16 +36,38 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
     setNeedWho(true)
     setWhoSignal((n) => n + 1)
   }
-  const set = <K extends keyof NewSchedule>(k: K, v: NewSchedule[K]) => setF((p) => ({ ...p, [k]: v }))
+  /** 날짜·시간 입력 오류: 빠진 칸을 빨갛게 표시하고 안내 문구를 보여줌 */
+  const [bad, setBad] = useState<{ fields: string[]; msg: string } | null>(null)
+  const isBad = (k: string) => !!bad?.fields.includes(k)
+  const set = <K extends keyof NewSchedule>(k: K, v: NewSchedule[K]) => {
+    setF((p) => ({ ...p, [k]: v }))
+    setBad(null)
+  }
+  /** 규칙: 시작일·종료일은 항상 필수, 종일이 아니면 시작 시간·종료 시간도 필수 */
+  const checkWhen = () => {
+    const miss: string[] = []
+    if (!f.start_date) miss.push('start_date')
+    if (!f.end_date) miss.push('end_date')
+    if (miss.length) return { fields: miss, msg: `${miss.length === 2 ? '시작일과 종료일을' : miss[0] === 'start_date' ? '시작일을' : '종료일을'} 입력하세요.` }
+    if (!f.is_all_day) {
+      if (!f.start_time) miss.push('start_time')
+      if (!f.end_time) miss.push('end_time')
+      if (miss.length) return { fields: miss, msg: `종일이 아니면 ${miss.length === 2 ? '시작 시간과 종료 시간을' : miss[0] === 'start_time' ? '시작 시간을' : '종료 시간을'} 입력해야 해요. 시간이 없는 일정이면 “종일”을 체크하세요.` }
+      if (f.end_date === f.start_date && f.end_time! <= f.start_time!) return { fields: ['end_time'], msg: '종료 시간은 시작 시간보다 늦어야 해요.' }
+    }
+    return null
+  }
 
   const save = () => {
     if (!f.title.trim()) return
+    const err = checkWhen()
+    if (err) return setBad(err)
     if (!hasWho()) return askWho() // 담당자 없이는 저장 불가 (싫으면 취소로 닫기)
     const out: NewSchedule = {
       ...f,
       title: f.title.trim(),
       end_date: f.end_date < f.start_date ? f.start_date : f.end_date,
-      start_time: f.is_all_day && !f.start_time ? null : f.start_time || null,
+      start_time: f.start_time || null,
       end_time: f.end_time || null,
       assignee_names: assignees,
       memo: f.memo?.trim() || null,
@@ -97,22 +122,24 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
 
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-slate-400">
-              시작일
-              <input type="date" className={`${inputCls} mt-1`} value={f.start_date} onChange={(e) => set('start_date', e.target.value)} />
+              시작일 <b className="text-rose-500">*</b>
+              <input type="date" className={`${inputCls} mt-1 ${isBad('start_date') ? bd : ''}`} value={f.start_date} onChange={(e) => set('start_date', e.target.value)} />
             </label>
             <label className="text-xs text-slate-400">
-              종료일
-              <input type="date" className={`${inputCls} mt-1`} min={f.start_date} value={f.end_date} onChange={(e) => set('end_date', e.target.value)} />
+              종료일 <b className="text-rose-500">*</b>
+              <input type="date" className={`${inputCls} mt-1 ${isBad('end_date') ? bd : ''}`} min={f.start_date} value={f.end_date} onChange={(e) => set('end_date', e.target.value)} />
             </label>
             <label className="text-xs text-slate-400">
-              시작 시간
-              <input type="time" className={`${inputCls} mt-1`} value={f.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
+              시작 시간 {!f.is_all_day && <b className="text-rose-500">*</b>}
+              <input type="time" className={`${inputCls} mt-1 ${isBad('start_time') ? bd : ''}`} value={f.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
             </label>
             <label className="text-xs text-slate-400">
-              종료 시간
-              <input type="time" className={`${inputCls} mt-1`} value={f.end_time ?? ''} onChange={(e) => set('end_time', e.target.value || null)} />
+              종료 시간 {!f.is_all_day && <b className="text-rose-500">*</b>}
+              <input type="time" className={`${inputCls} mt-1 ${isBad('end_time') ? bd : ''}`} value={f.end_time ?? ''} onChange={(e) => set('end_time', e.target.value || null)} />
             </label>
           </div>
+
+          {bad && <p role="alert" className="text-xs font-medium text-rose-500">{bad.msg}</p>}
 
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={f.is_all_day} onChange={(e) => set('is_all_day', e.target.checked)} className="h-4 w-4 accent-brand-500" />
