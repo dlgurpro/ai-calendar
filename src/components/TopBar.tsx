@@ -51,7 +51,7 @@ export function TopBar(p: Props) {
           <CalendarCheck2 size={18} />
         </div>
         {p.teamName && (
-          <span title={p.teamName} className="hidden max-w-[9rem] truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 lg:block">
+          <span title={p.teamName} className="hidden max-w-[5.5rem] truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:block lg:max-w-[9rem]">
             {p.teamName}
           </span>
         )}
