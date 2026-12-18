@@ -192,9 +192,11 @@ function Main({ teamId }: { teamId: string | null }) {
       {!isXl && isMd && drawer && (
         <div className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawer(false)}>
           <aside onClick={(e) => e.stopPropagation()} className="absolute inset-y-0 right-0 w-80 overflow-y-auto bg-white shadow-2xl dark:bg-slate-900">
-            <button onClick={() => setDrawer(false)} aria-label="닫기" className="absolute right-3 top-3 rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-              <X size={16} />
-            </button>
+            <div className="flex justify-end px-3 pt-3">
+              <button onClick={() => setDrawer(false)} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <X size={16} />
+              </button>
+            </div>
             {dayList(true)}
           </aside>
         </div>
