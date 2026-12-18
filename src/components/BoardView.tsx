@@ -22,8 +22,8 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<Status | null>(null)
 
-  const hasCheck = useHasCheck()
-  const visible = showAll ? items : items.filter(hasCheck)
+  // '할 일만 보기': 마감·업무·회의·방문(= 상태 칩이 붙는 종류)만. 교육·행사·연차·휴가·기타는 제외
+  const visible = showAll ? items : items.filter(showsStatusChip)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
