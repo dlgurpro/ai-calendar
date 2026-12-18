@@ -60,8 +60,12 @@ const STATUS_CHIP: Record<Status, { t: string; cls: string }> = {
   done: { t: '완', cls: 'bg-brand-500 text-white' },
 }
 
+/** 상태 글자(할·진·완)를 붙이지 않는 기본 종류: 교육·행사·연차·휴가·기타 (사용자 요청. 기본 라벨 id 기준, 직접 만든 라벨에는 붙음) */
+const NO_STATUS_CHIP = new Set(['edu', 'event', 'leave', 'vacation', 'etc'])
+
 /** 월간·주간용 작은 상태 글자. 막대 위에서도 보이도록 색을 채워서 그린다 */
 export function StatusChip({ s, className = '' }: { s: Schedule; className?: string }) {
+  if (NO_STATUS_CHIP.has(s.category)) return null
   const c = STATUS_CHIP[s.status]
   return (
     <span title={STATUS_LABEL[s.status]} aria-label={STATUS_LABEL[s.status]} className={`inline-block shrink-0 rounded-[3px] px-[3px] text-[9.5px] font-bold leading-[14px] ${c.cls} ${className}`}>
