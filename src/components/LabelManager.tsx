@@ -37,7 +37,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-950 sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-900 sm:max-w-lg sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
           <div>
@@ -68,7 +68,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
                   value={l.kind}
                   onChange={(e) => onUpdate(l.id, { kind: e.target.value as LabelKind })}
                   title={KIND_HINT[l.kind]}
-                  className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-900 dark:text-neutral-300"
+                  className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-800 dark:text-neutral-300"
                 >
                   {KINDS.map((k) => (
                     <option key={k} value={k}>
@@ -102,12 +102,12 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
               placeholder="예: 가정방문, 보수교육"
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-700 dark:bg-neutral-900"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-700 dark:bg-neutral-800"
             />
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as LabelKind)}
-              className="rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-900 dark:text-neutral-300"
+              className="rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-800 dark:text-neutral-300"
             >
               {KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -142,7 +142,7 @@ function ColorPicker({ value, onChange }: { value: ColorKey; onChange: (c: Color
           title={COLORS[c].name}
           aria-label={COLORS[c].name}
           aria-pressed={value === c}
-          className={`h-6 w-6 rounded-full ${COLORS[c].swatch} transition ${value === c ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-white dark:ring-offset-black' : 'opacity-70 hover:opacity-100'}`}
+          className={`h-6 w-6 rounded-full ${COLORS[c].swatch} transition ${value === c ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-white dark:ring-offset-neutral-900' : 'opacity-70 hover:opacity-100'}`}
         />
       ))}
     </div>
