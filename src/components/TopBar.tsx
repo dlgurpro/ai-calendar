@@ -44,7 +44,7 @@ const VIEWS: [View, string][] = [
 export function TopBar(p: Props) {
   const searching = p.query !== ''
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-700 md:px-4 xl:flex-nowrap [@media(max-height:480px)]:py-1.5">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-700 md:px-4 [@media(max-height:480px)]:py-1.5">
       {/* 폰(좁은 화면): 팀 이름을 맨 위 한 줄로 항상 표시. 640px 이상은 아래 로고 옆에 표시 */}
       {p.teamName && (
         <p title={p.teamName} className="-mb-1 w-full truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:hidden">
@@ -93,9 +93,6 @@ export function TopBar(p: Props) {
 
       {/* 우측 */}
       <div className="ml-auto flex items-center gap-1.5 sm:ml-0">
-        <div className="no-scrollbar hidden max-w-full items-center gap-1 overflow-x-auto xl:flex">
-          <Chips {...p} />
-        </div>
         <button
           onClick={() => p.onHideDone(!p.hideDone)}
           data-tip={p.hideDone ? '완료된 일정 다시 보기' : '완료된 일정 숨기기'}
@@ -158,8 +155,8 @@ export function TopBar(p: Props) {
         </button>
       </div>
 
-      {/* xl 미만: 필터 칩 한 줄 */}
-      <div className="no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 xl:hidden [@media(max-height:480px)]:hidden">
+      {/* 종류 필터 칩: 화면이 넓어져도 위로 올라가지 않고 항상 아랫줄에 둔다 */}
+      <div className="no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 [@media(max-height:480px)]:hidden">
         <Chips {...p} />
       </div>
     </header>
