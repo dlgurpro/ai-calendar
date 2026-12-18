@@ -194,8 +194,8 @@ function WeekRow({
               cutL ? 'rounded-l-none' : 'rounded-l-[4px]'
             } ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'}`}
           >
-            {/* 막대 색만 70% 불투명으로 깔아서, 오늘 칸 강조가 비쳐 보이고 글자는 또렷하게 유지 */}
-            <span aria-hidden className={`absolute inset-0 opacity-70 ${labelOf(s.category).style.bar}`} />
+            {/* 막대 색만 60% 불투명으로 깔아서, 오늘 칸 강조가 비쳐 보이고 글자는 또렷하게 유지 */}
+            <span aria-hidden className={`absolute inset-0 opacity-60 ${labelOf(s.category).style.bar}`} />
             {showStatus(s) && <StatusChip s={s} className="relative !bg-white/90 !text-slate-700" />}
             <span className="relative truncate">
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}

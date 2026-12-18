@@ -120,7 +120,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
                 <div
                   onClick={() => onOpen(s)}
                   {...bind(s)}
-                  className="flex h-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/70 px-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/70 dark:hover:border-neutral-600"
+                  className="flex h-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/60 px-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:border-neutral-600"
                 >
                   <span className={`h-8 w-1 shrink-0 rounded-full ${labelOf(s.category).style.bar}`} />
                   <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
