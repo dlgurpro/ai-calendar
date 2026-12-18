@@ -67,6 +67,9 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
   return <>{children(teamId!, () => sb.auth.signOut())}</>
 }
 
+/** 구글·카카오 로그인 버튼 표시 여부 (아직 준비 중이라 숨김) */
+const SHOW_SOCIAL = false
+
 const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-neutral-700'
 const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-neutral-600'
 const btn = 'w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50'
@@ -134,7 +137,8 @@ function Login() {
         </button>
         {signup && <p className="text-center text-xs text-slate-400">가입 후 팀장이 승인하면 사용할 수 있어요. (맨 처음 가입한 사람은 팀장이 돼요)</p>}
 
-        {/* 소셜 로그인은 추후 제공: 화면에는 보이되 누를 수 없음 */}
+        {/* 소셜 로그인은 추후 제공: SHOW_SOCIAL 을 true 로 바꾸면 다시 보임 (지금은 숨김) */}
+        {SHOW_SOCIAL && <>
         <div className="flex items-center gap-2 pt-1 text-[11px] text-slate-300 dark:text-neutral-600">
           <span className="h-px flex-1 bg-slate-200 dark:bg-neutral-700" />
           또는
@@ -146,6 +150,7 @@ function Login() {
         <button disabled title="준비 중이에요" className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191919] opacity-40">
           카카오로 계속하기 <span className="text-[11px] font-normal">준비 중</span>
         </button>
+        </>}
       </div>
     </div>
   )
