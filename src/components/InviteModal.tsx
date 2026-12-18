@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { ChangePassword } from './ProfileModal'
 import type { Pending } from '../lib/store'
 
 interface Props {
@@ -81,6 +82,7 @@ export function InviteModal({ pending, owner, canApprove, onChanged, onApprove, 
 
         {owner && <ManageRoles onChanged={onChanged} />}
         {owner && <ResetPasswords />}
+        <ChangePassword />
       </div>
     </div>
   )

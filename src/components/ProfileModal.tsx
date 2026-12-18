@@ -84,7 +84,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
 }
 
 /** 모든 팀원: 내 비밀번호 바꾸기 (로그인된 상태에서) */
-function ChangePassword() {
+export function ChangePassword() {
   const [open, setOpen] = useState(false)
   const [pw, setPw] = useState('')
   const [msg, setMsg] = useState('')
