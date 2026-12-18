@@ -3,7 +3,7 @@ import { useLabels } from '../lib/labels'
 import { StatusChip, useShowStatus } from './common'
 import { useScheduleTip, type TipBind } from './ScheduleTip'
 import { useEffect, useRef, useState } from 'react'
-import { DOW, ampm, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
+import { DOW, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
 
 interface Props {
   cursor: string
@@ -196,7 +196,7 @@ function WeekRow({
           >
             {showStatus(s) && <StatusChip s={s} className="!bg-white/90 !text-slate-700" />}
             <span className="truncate">
-              {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}</span>}
+              {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               {s.title}
             </span>
           </button>
@@ -233,7 +233,7 @@ function WeekRow({
                 <span className={`truncate ${s.is_completed ? 'opacity-45' : ''}`}>
                   {s.title}
                 </span>
-                {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{ampm(s.start_time)}</span>}
+                {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               </button>
             ))}
             {dots.length > shown && (
