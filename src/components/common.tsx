@@ -103,6 +103,8 @@ export function ScheduleCard({
   const hasCheck = useHasCheck()
   const label = labelOf(s.category)
   const st = label.style
+  const badge = <DdayBadge s={s} today={today} />
+  const check = hasCheck(s) ? <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} className="mt-0.5 !h-4 !w-4" /> : null
   return (
     <div
       onClick={() => onOpen(s)}
@@ -110,9 +112,9 @@ export function ScheduleCard({
         dense ? 'p-2' : 'p-3'
       } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:border-slate-600`}
     >
-      <span className={`mt-1 h-8 w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'h-6' : ''}`} />
+      <span className={`w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'self-stretch' : 'mt-1 h-8'}`} />
       <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
           <span className={`text-[11px] font-semibold ${st.text}`}>{label.name}</span>
           {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (
@@ -123,11 +125,20 @@ export function ScheduleCard({
         </div>
         <div className="truncate text-sm font-medium">{s.title}</div>
         {s.assignee_names.length > 0 && <div className="truncate text-xs text-slate-400">{s.assignee_names.join(', ')}</div>}
+        {/* 좁은 주간 카드는 D-day·체크박스를 맨 아래 한 줄로 따로 둔다 (한 줄에 하나씩) */}
+        {dense && check && (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            {badge}
+            <span className="ml-auto">{check}</span>
+          </div>
+        )}
       </div>
-      <div className="flex items-center gap-2">
-        <DdayBadge s={s} today={today} />
-        {hasCheck(s) && <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} className="mt-0.5 !h-4 !w-4" />}
-      </div>
+      {!dense && (
+        <div className="flex items-center gap-2">
+          {badge}
+          {check}
+        </div>
+      )}
     </div>
   )
 }
