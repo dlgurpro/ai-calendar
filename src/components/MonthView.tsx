@@ -182,7 +182,8 @@ function WeekRow({
               labelOf(s.category).style.bar
             } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'} ${s.is_completed ? 'opacity-45' : ''}`}
           >
-            <span className={`truncate ${s.is_completed ? 'line-through' : ''}`}>
+            <span className="truncate">
+              {s.is_completed && <span className="mr-0.5" aria-label="완료">✓</span>}
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}</span>}
               {s.title}
             </span>
@@ -214,11 +215,14 @@ function WeekRow({
                 }}
                 title={s.title}
                 className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-slate-700/50 ${
-                  s.is_completed ? 'line-through opacity-45' : ''
+                  s.is_completed ? 'opacity-45' : ''
                 }`}
               >
                 <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot}`} />
-                <span className="truncate">{s.title}</span>
+                <span className="truncate">
+                  {s.is_completed && <span className="mr-0.5" aria-label="완료">✓</span>}
+                  {s.title}
+                </span>
                 {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{ampm(s.start_time)}</span>}
               </button>
             ))}

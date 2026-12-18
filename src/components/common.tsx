@@ -111,7 +111,7 @@ export function ScheduleCard({
       } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:border-slate-600`}
     >
       <span className={`mt-1 h-8 w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'h-6' : ''}`} />
-      <div className={`min-w-0 flex-1 ${s.is_completed ? 'line-through opacity-45' : ''}`}>
+      <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
         <div className="flex items-center gap-1.5">
           <span className={`text-[11px] font-semibold ${st.text}`}>{label.name}</span>
           {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
