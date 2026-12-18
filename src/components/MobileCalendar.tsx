@@ -34,10 +34,10 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
             <button
               key={d}
               onClick={() => onSelect(d)}
-              className={`flex h-[34px] flex-col items-center justify-start gap-0.5 rounded-xl pt-0.5 ${isSel ? 'bg-slate-100 dark:bg-neutral-700/50' : ''}`}
+              className={`flex h-[29px] flex-col items-center justify-start gap-px rounded-xl pt-px ${isSel ? 'bg-slate-100 dark:bg-neutral-700/50' : ''}`}
             >
               <span
-                className={`grid h-[22px] w-[22px] place-items-center rounded-full text-[13px] font-semibold ${
+                className={`grid h-5 w-5 place-items-center rounded-full text-[12.5px] leading-none font-semibold ${
                   isToday
                     ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                     : monthOf(d) !== cur
@@ -51,9 +51,9 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
               >
                 {dayNum(d)}
               </span>
-              <span className="flex h-1.5 gap-0.5">
+              <span className="flex h-[5px] gap-0.5">
                 {cats.slice(0, 3).map((c) => (
-                  <span key={c} className={`h-1.5 w-1.5 rounded-full ${labelOf(c).style.dot}`} />
+                  <span key={c} className={`h-[5px] w-[5px] rounded-full ${labelOf(c).style.dot}`} />
                 ))}
               </span>
             </button>
