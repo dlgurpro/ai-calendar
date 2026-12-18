@@ -190,12 +190,14 @@ function WeekRow({
               onOpen(s)
             }}
             {...bind(s)}
-            className={`flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left ${z.bar} font-bold text-white transition hover:brightness-95 ${
-              labelOf(s.category).style.bar
-            } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'}`}
+            className={`relative flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left ${z.bar} font-bold text-white transition hover:brightness-95 ${
+              cutL ? 'rounded-l-none' : 'rounded-l-[4px]'
+            } ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'}`}
           >
-            {showStatus(s) && <StatusChip s={s} className="!bg-white/90 !text-slate-700" />}
-            <span className="truncate">
+            {/* 막대 색만 70% 불투명으로 깔아서, 오늘 칸 강조가 비쳐 보이고 글자는 또렷하게 유지 */}
+            <span aria-hidden className={`absolute inset-0 opacity-70 ${labelOf(s.category).style.bar}`} />
+            {showStatus(s) && <StatusChip s={s} className="relative !bg-white/90 !text-slate-700" />}
+            <span className="relative truncate">
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               {s.title}
             </span>
