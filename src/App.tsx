@@ -10,6 +10,7 @@ import { MonthView } from './components/MonthView'
 import { WeekView } from './components/WeekView'
 import { BoardView } from './components/BoardView'
 import { MobileCalendar } from './components/MobileCalendar'
+import { MonthList } from './components/MonthList'
 import { DayList } from './components/DayList'
 import { InputBar } from './components/InputBar'
 import { ScheduleModal, type ModalTarget } from './components/ScheduleModal'
@@ -225,9 +226,11 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
                 <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} />
               </div>
             ) : (
-              <div className="h-full overflow-y-auto pb-40">
+              <div className="flex h-full flex-col">
                 <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} />
-                <div className="border-t border-line dark:border-neutral-700">{dayList(false)}</div>
+                <div className="flex min-h-0 flex-1 flex-col border-t border-line dark:border-neutral-700">
+                  <MonthList cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onOpen={open} onToggle={toggle} onCreate={create} />
+                </div>
               </div>
             )
           ) : (
