@@ -1,4 +1,4 @@
-# 팀 캘린더 (AI Calendar)
+# 팀 달력 (ai-calendar)
 
 팀 공유 업무·일정 캘린더 PWA. React + Vite + TypeScript + Tailwind + Supabase.
 

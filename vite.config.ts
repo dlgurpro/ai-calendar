@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: '팀 캘린더',
-        short_name: '팀캘린더',
+        name: '팀 달력',
+        short_name: '팀달력',
         description: '팀 공유 업무·일정 캘린더',
         theme_color: '#ffffff',
         background_color: '#ffffff',

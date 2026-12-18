@@ -1,4 +1,4 @@
-# 팀 캘린더 (ai-calendar) 작업 규칙
+# 팀 달력 (ai-calendar) 작업 규칙
 
 React + Vite + TypeScript + Tailwind + Supabase 로 만든 팀 공유 캘린더 PWA. 응답과 커밋 메시지는 한국어로 쓴다.
 

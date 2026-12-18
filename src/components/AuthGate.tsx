@@ -105,7 +105,7 @@ function Login() {
       <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500 text-white">
         <CalendarCheck2 size={19} />
       </div>
-      <h1 className="text-lg font-bold">팀 캘린더</h1>
+      <h1 className="text-lg font-bold">팀 달력</h1>
     </div>
   )
 
