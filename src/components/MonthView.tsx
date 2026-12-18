@@ -133,7 +133,7 @@ function WeekRow({
             onDoubleClick={() => onCreate(d)}
             className={`group border-r border-line transition dark:border-slate-800 ${i === 6 ? 'border-r-0' : ''} ${
               isToday
-                ? 'bg-brand-50 dark:bg-brand-500/10'
+                ? 'bg-brand-500/20 shadow-[inset_0_3px_0_#22C070] dark:bg-brand-500/25'
                 : isSel
                   ? 'bg-slate-50 dark:bg-slate-800/50'
                   : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
