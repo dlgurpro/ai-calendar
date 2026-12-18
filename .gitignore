@@ -4,3 +4,6 @@ dist
 .env.local
 *.local
 .DS_Store
+
+# TypeScript 검사 캐시 (빌드할 때마다 바뀌는 임시 파일)
+*.tsbuildinfo
