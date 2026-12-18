@@ -1,6 +1,7 @@
 import { DOW, addDays, dayNum, diffDays, parseDate } from '../lib/dates'
 import type { Schedule } from '../lib/types'
-import { ScheduleCard } from './common'
+import { useLabels } from '../lib/labels'
+import { ScheduleCard, StatusChip, useShowStatus } from './common'
 import { useScheduleTip } from './ScheduleTip'
 import { Plus } from 'lucide-react'
 
@@ -29,6 +30,8 @@ const todayBottom = 'bg-brand-500/25 shadow-[inset_2px_0_0_#22C070,inset_-2px_0_
  */
 export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Props) {
   const { bind, node } = useScheduleTip()
+  const { labelOf } = useLabels()
+  const showStatus = useShowStatus()
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const last = days[6]
 
@@ -95,7 +98,33 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
             <div className="relative grid grid-cols-7 gap-y-1.5 px-0 py-1">
               {lanes.map(({ s, col, end, lane }) => (
                 <div key={s.id} className="px-2" style={{ gridColumn: `${col + 1} / ${end + 2}`, gridRow: lane + 1 }}>
-                  <ScheduleCard s={s} today={today} dense tip={bind} onOpen={onOpen} onToggle={onToggle} />
+                  {/* 이어진 카드: 날짜 칸 카드와 같은 모양이되 높이를 줄여(종류·기간 / 제목, 담당자는 오른쪽) 오늘 강조를 덜 가림 */}
+                  <div
+                    onClick={() => onOpen(s)}
+                    {...bind(s)}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-neutral-600"
+                  >
+                    <span className={`w-1 shrink-0 self-stretch rounded-full ${labelOf(s.category).style.bar}`} />
+                    <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
+                      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px]">
+                        {showStatus(s) && <StatusChip s={s} />}
+                        <span className={`font-semibold ${labelOf(s.category).style.text}`}>{labelOf(s.category).name}</span>
+                        <span className="text-slate-400">
+                          {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
+                        </span>
+                      </div>
+                      <div className="truncate text-sm font-medium">{s.title}</div>
+                    </div>
+                    {s.assignee_names.length > 0 && (
+                      <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                        {s.assignee_names.map((n) => (
+                          <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                            {n}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
