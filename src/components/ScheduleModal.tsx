@@ -37,7 +37,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
 
   const save = () => {
     if (!f.title.trim()) return
-    if (f.status !== 'todo' && !hasWho()) return askWho()
+    if (!hasWho()) return askWho() // 담당자 없이는 저장 불가 (싫으면 취소로 닫기)
     const out: NewSchedule = {
       ...f,
       title: f.title.trim(),
@@ -129,7 +129,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               if (v.length > 0) setNeedWho(false)
             }}
           />
-          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">진행 중·완료로 바꾸려면 담당자를 먼저 선택해 주세요.</p>}
+          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">담당자를 선택하세요. 지정하지 않으려면 취소를 눌러 닫아 주세요.</p>}
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
           <div>
@@ -165,6 +165,9 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               <Trash2 size={15} /> 삭제
             </button>
           )}
+          <button onClick={onClose} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300">
+            취소
+          </button>
           <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
             {target.mode === 'edit' ? '저장' : '등록'}
           </button>
