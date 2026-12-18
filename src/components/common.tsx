@@ -54,12 +54,6 @@ export function CheckBox({
 }
 
 /** 체크박스를 보여줄 일정: 유형이 '할 일'인 라벨 */
-/** 상태 한 글자 표시(할·진·완). 할 일 종류이거나 이미 진행·완료인 일정에만 보여준다 */
-export function useShowStatus() {
-  const hasCheck = useHasCheck()
-  return (s: Schedule) => hasCheck(s) || s.status !== 'todo'
-}
-
 const STATUS_CHIP: Record<Status, { t: string; cls: string }> = {
   todo: { t: '할', cls: 'bg-slate-200 text-slate-600 dark:bg-neutral-600 dark:text-neutral-200' },
   in_progress: { t: '진', cls: 'bg-blue-500 text-white' },

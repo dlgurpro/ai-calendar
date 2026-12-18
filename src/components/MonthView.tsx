@@ -1,6 +1,6 @@
 import { isBar, type Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
-import { StatusChip, useShowStatus } from './common'
+import { StatusChip } from './common'
 import { useScheduleTip, type TipBind } from './ScheduleTip'
 import { useEffect, useRef, useState } from 'react'
 import { DOW, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
@@ -78,7 +78,6 @@ function WeekRow({
   bind,
 }: Omit<Props, 'cursor'> & { week: string[]; curMonth: string; bind: TipBind }) {
   const { labelOf } = useLabels()
-  const showStatus = useShowStatus()
   const rowRef = useRef<HTMLDivElement>(null)
   const [rowH, setRowH] = useState(0)
   useEffect(() => {
@@ -196,7 +195,7 @@ function WeekRow({
           >
             {/* 막대 색만 85% 불투명으로 깔아서, 오늘 칸 강조가 비쳐 보이고 글자는 또렷하게 유지 */}
             <span aria-hidden className={`absolute inset-0 opacity-85 ${labelOf(s.category).style.bar}`} />
-            {showStatus(s) && <StatusChip s={s} className="relative !bg-white/90 !text-slate-700" />}
+            <StatusChip s={s} className="relative !bg-white/90 !text-slate-700" />
             <span className="relative truncate">
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               {s.title}
@@ -231,7 +230,7 @@ function WeekRow({
                 className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-700/50`}
               >
                 <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot} ${s.is_completed ? 'opacity-45' : ''}`} />
-                {showStatus(s) && <StatusChip s={s} />}
+                <StatusChip s={s} />
                 <span className={`truncate ${s.is_completed ? 'opacity-45' : ''}`}>
                   {s.title}
                 </span>
