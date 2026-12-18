@@ -16,7 +16,7 @@ const COLOR_KEYS = Object.keys(COLORS) as ColorKey[]
 const KINDS = Object.keys(KIND_LABEL) as LabelKind[]
 const KIND_HINT: Record<LabelKind, string> = {
   normal: '달력에 점으로만 표시',
-  task: '체크박스·D-day·보드(칸반)에 표시',
+  task: '체크박스·D-day·칸반 보드에 표시',
   leave: '사이드 패널의 부재자 목록에 표시',
 }
 

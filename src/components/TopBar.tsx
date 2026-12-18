@@ -38,7 +38,7 @@ interface Props {
 const VIEWS: [View, string][] = [
   ['month', '월간'],
   ['week', '주간'],
-  ['board', '보드'],
+  ['board', '칸반 보드'],
 ]
 
 export function TopBar(p: Props) {
@@ -64,7 +64,7 @@ export function TopBar(p: Props) {
         <button onClick={p.onToday} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-neutral-600 dark:hover:bg-neutral-800">
           오늘
         </button>
-        {/* 보드에서는 이전/다음 영역을 숨기되 자리는 유지해서, 가운데 월간·주간·보드 토글이 뷰를 바꿔도 같은 위치에 있게 함 */}
+        {/* 보드에서는 이전/다음 영역을 숨기되 자리는 유지해서, 가운데 월간·주간·칸반 보드 토글이 뷰를 바꿔도 같은 위치에 있게 함 */}
         <div className={`flex items-center ${p.view === 'board' ? 'invisible' : ''}`} aria-hidden={p.view === 'board'}>
             <button onClick={p.onPrev} aria-label="이전" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-neutral-800">
               <ChevronLeft size={18} />
