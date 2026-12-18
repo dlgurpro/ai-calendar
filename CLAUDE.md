@@ -9,6 +9,7 @@ React + Vite + TypeScript + Tailwind + Supabase 로 만든 팀 공유 캘린더 
 | `npx tsc --noEmit -p .` | 타입 검사 |
 | `npm run build` | 프로덕션 빌드 (`tsc -b && vite build`) |
 | `npm run test:parser` | 자연어 파서 테스트 (`scripts/parser-cases.ts`) |
+| `npm run test:inapp` | 인앱 브라우저 감지 테스트 (`scripts/inapp-cases.ts`) |
 
 ## 커밋 규칙 (사용자가 승인함 · 2026-12-18)
 **커밋은 묻지 않고 알아서 자동으로 한다.** 푸시는 자동이 아니다.
@@ -37,4 +38,5 @@ React + Vite + TypeScript + Tailwind + Supabase 로 만든 팀 공유 캘린더 
 - **오늘의 브리핑**: 앱을 하루 처음 열면 자동으로 뜨는 카드(`BriefingModal`). 위쪽은 "내 담당"(담당자에 내 이름이 있는 일정만), 아래는 "팀 전체"(담당자 구분 없이 전부, 내 것도 포함)로 두 묶음을 아코디언으로 나눠 보여준다(내 담당은 펼침, 팀 전체는 접힘 — 내 담당이 없으면 팀 전체를 펼침). 접어도 제목 줄에 지연·오늘·부재 건수 요약이 보이고, 펼치면 묶음마다 숫자 타일이 있다. 줄마다 담당자 이름을 보여준다. 내용 계산은 순수 함수 `buildBriefing`(`src/lib/briefing.ts`)이고 `npm run test:briefing` 으로 시험한다. 닫으면 오늘은 다시 안 뜨고(`localStorage` `briefing-seen`), '다시 보지 않기'는 자동 표시를 끈다(`briefing-off`). 상단 바 버튼으로는 언제든 연다.
 - **폰 월간**: 위 미니 달력(`MobileCalendar`)은 고정이고, 아래는 한 달치를 날짜별로 이어 보여주는 세로 스크롤 목록(`MonthList`). 달력에서 날짜를 누르면 목록이 그 날짜로 스크롤하고, 목록을 스크롤하면 달력의 선택 날짜가 따라간다(코드로 스크롤한 직후 잠시는 감지를 무시해 서로 되먹임하지 않게 함).
 - **상태 칩(할·진·완)**: 월간·주간·패널·보드 모두 같은 규칙(`common.tsx` 의 `showsStatusChip`)으로 붙는다. 교육·행사·연차·휴가·기타(기본 라벨 id `edu`·`event`·`leave`·`vacation`·`etc`)는 칩이 없다. 보드의 '할 일만 보기'도 같은 기준(마감·업무·회의·방문 + 직접 만든 라벨).
+- **인앱 브라우저 탈출**: 카카오톡·텔레그램·라인·인스타 등 메신저 안의 브라우저로 열리면 기본 브라우저(크롬·사파리)로 강제 전환한다(`InAppGate`, 감지·주소 생성은 순수 함수 `src/lib/inapp.ts`). 카카오톡은 `kakaotalk://web/openExternal`, 라인은 `?openExternalBrowser=1`, 안드로이드는 크롬 `intent://` 로 한 번 자동 시도하고, 그래도 안 넘어가면(iOS 의 텔레그램 등은 방법이 없음) 전체 화면 안내를 띄운다. 이 안내에서만 '그래도 계속' 이 나온다. 참고 구현: `itsolvers-app-002/web/src/pages/SignLinkPage.jsx`(카카오톡 전용, 서명 화면 흔들림 때문).
 - **스크롤바**: 평소엔 보이지 않고 마우스를 올릴 때만 연하게 보이게 전역 CSS(`src/index.css`)로 처리했다. 개별 요소에서 스크롤바를 다시 꾸미지 않는다.
