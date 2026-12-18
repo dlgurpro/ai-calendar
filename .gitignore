@@ -7,3 +7,6 @@ dist
 
 # TypeScript 검사 캐시 (빌드할 때마다 바뀌는 임시 파일)
 *.tsbuildinfo
+
+# 샘플 데이터 SQL (개발·시험용, 저장소에는 올리지 않음)
+supabase/seed.sql
