@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, PanelRight, Search, Settings2, Sun, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, UserPlus, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -22,6 +22,9 @@ interface Props {
   onDark: () => void
   onDrawer: () => void
   onManageLabels: () => void
+  /** Supabase 모드에서만 전달됨 */
+  onInvite?: () => void
+  onSignOut?: () => void
 }
 
 const VIEWS: [View, string][] = [
@@ -99,6 +102,16 @@ export function TopBar(p: Props) {
         <button onClick={p.onDark} aria-label="다크모드" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
+        {p.onInvite && (
+          <button onClick={p.onInvite} aria-label="팀원 초대" title="팀원 초대" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+            <UserPlus size={14} />
+          </button>
+        )}
+        {p.onSignOut && (
+          <button onClick={p.onSignOut} aria-label="로그아웃" title="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+            <LogOut size={14} />
+          </button>
+        )}
         <button onClick={p.onDrawer} aria-label="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 md:grid xl:hidden">
           <PanelRight size={14} />
         </button>

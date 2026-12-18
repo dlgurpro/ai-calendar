@@ -16,11 +16,12 @@ import { ScheduleModal, type ModalTarget } from './components/ScheduleModal'
 import { LabelManager } from './components/LabelManager'
 import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
+import { InviteModal } from './components/InviteModal'
 import { useMedia } from './components/common'
 
 export default function App() {
   if (!supabase) return <Main teamId={null} />
-  return <AuthGate>{(teamId) => <Main teamId={teamId} />}</AuthGate>
+  return <AuthGate>{(teamId, signOut) => <Main teamId={teamId} onSignOut={signOut} />}</AuthGate>
 }
 
 const blank = (date: string): NewSchedule => ({
@@ -37,10 +38,11 @@ const blank = (date: string): NewSchedule => ({
   memo: null,
 })
 
-function Main({ teamId }: { teamId: string | null }) {
+function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => void }) {
   const { items, add, update, remove } = useSchedules(teamId)
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -147,6 +149,8 @@ function Main({ teamId }: { teamId: string | null }) {
         onDark={() => setDark(!dark)}
         onDrawer={() => setDrawer(!drawer)}
         onManageLabels={() => setLabelMgr(true)}
+        onInvite={teamId ? () => setInviteOpen(true) : undefined}
+        onSignOut={onSignOut}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -234,6 +238,8 @@ function Main({ teamId }: { teamId: string | null }) {
           }}
         />
       )}
+
+      {inviteOpen && teamId && <InviteModal teamId={teamId} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>

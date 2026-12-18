@@ -127,8 +127,8 @@ create policy labels_all on public.labels for all
   using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
 
 -- 6. 가입 구조: 최초 가입자(팀장)가 팀을 만들고, 나머지는 초대코드로만 참여 -------------
--- 로그인은 Supabase 소셜 로그인(구글·카카오)만 쓰고, 이름·사진은 그 계정 정보에서 서버가 직접 꺼낸다.
--- (클라이언트가 이름/사진을 보내지 않으므로 위조할 수 없다.)
+-- 로그인은 Supabase 이메일+비밀번호(가입 시 확인 메일 필수)를 쓰고, 이름은 가입할 때 넣은 값(user_metadata.full_name)을
+-- 서버가 직접 꺼낸다. 구글·카카오 로그인을 나중에 붙이면 거기서 오는 이름·사진(avatar_url)도 같은 함수가 읽는다.
 drop function if exists public.create_team(text, text);
 drop function if exists public.join_team(text, text);
 
