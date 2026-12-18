@@ -15,7 +15,7 @@ interface Props {
 export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: Props) {
   const days = weekOf(cursor)
   return (
-    <div className="grid h-full grid-cols-1 overflow-y-auto md:grid-cols-7 md:overflow-hidden">
+    <div className="flex h-full flex-col overflow-y-auto md:grid md:grid-cols-7 md:overflow-hidden">
       {days.map((d) => {
         const list = items
           .filter((s) => s.start_date <= d && s.end_date >= d)
@@ -23,12 +23,12 @@ export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: P
         const dow = parseDate(d).getDay()
         const isToday = d === today
         return (
-          <section key={d} className="flex min-h-0 flex-col border-b border-line md:border-b-0 md:border-r dark:border-slate-800">
+          <section key={d} className="flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-slate-800">
             <header className="flex items-center justify-between px-3 py-2">
               <div className="flex items-center gap-2">
                 <span
                   className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
-                    isToday ? 'bg-sky-500 text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : ''
+                    isToday ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : ''
                   }`}
                 >
                   {dayNum(d)}
@@ -39,7 +39,7 @@ export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: P
                 <Plus size={16} />
               </button>
             </header>
-            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-3 md:pb-24">
+            <div className="flex flex-col gap-1.5 px-2 pb-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:pb-24">
               {list.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-slate-600">일정 없음</p>}
               {list.map((s) => (
                 <ScheduleCard key={s.id} s={s} today={today} dense onOpen={onOpen} onToggle={onToggle} />

@@ -25,7 +25,7 @@ create table if not exists public.schedules (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references public.teams(id) on delete cascade,
   title text not null,
-  category text not null default 'etc' check (category in ('deadline', 'work', 'leave', 'etc')),
+  category text not null default 'etc', -- 라벨 id (labels.id)
   start_date date not null,
   end_date date not null,
   start_time time,
@@ -42,6 +42,8 @@ create table if not exists public.schedules (
 );
 
 -- 기존 DB에 이미 schedules 테이블이 있는 경우의 마이그레이션
+-- (category를 라벨 id로 쓰기 위해 고정 값 제약 제거)
+alter table public.schedules drop constraint if exists schedules_category_check;
 alter table public.schedules
   add column if not exists status text not null default 'todo'
   check (status in ('todo', 'in_progress', 'done'));
@@ -80,6 +82,17 @@ create trigger schedules_sync_status
   before insert or update on public.schedules
   for each row execute function public.sync_schedule_status();
 
+-- 3-1. 업무 종류(라벨): 팀마다 이름·색·유형을 직접 관리 ---------------------
+create table if not exists public.labels (
+  team_id uuid not null references public.teams(id) on delete cascade,
+  id text not null,
+  name text not null,
+  color text not null default 'slate',
+  kind text not null default 'normal' check (kind in ('normal', 'task', 'leave')),
+  position int not null default 0,
+  primary key (team_id, id)
+);
+
 -- 4. RLS --------------------------------------------------------------
 create or replace function public.is_team_member(tid uuid)
 returns boolean language sql security definer stable set search_path = public as $$
@@ -89,6 +102,7 @@ $$;
 alter table public.teams enable row level security;
 alter table public.team_members enable row level security;
 alter table public.schedules enable row level security;
+alter table public.labels enable row level security;
 
 drop policy if exists teams_select on public.teams;
 create policy teams_select on public.teams for select using (public.is_team_member(id));
@@ -105,6 +119,10 @@ create policy schedules_insert on public.schedules for insert with check (public
 create policy schedules_update on public.schedules for update
   using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
 create policy schedules_delete on public.schedules for delete using (public.is_team_member(team_id));
+
+drop policy if exists labels_all on public.labels;
+create policy labels_all on public.labels for all
+  using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
 
 -- 팀 생성 / 초대코드로 참여 (RLS를 우회해야 하므로 security definer RPC로 제공)
 create or replace function public.create_team(team_name text, member_name text)
@@ -133,7 +151,12 @@ end $$;
 
 -- 5. Realtime ---------------------------------------------------------
 alter table public.schedules replica identity full;
+alter table public.labels replica identity full;
 do $$ begin
   alter publication supabase_realtime add table public.schedules;
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.labels;
 exception when duplicate_object then null;
 end $$;

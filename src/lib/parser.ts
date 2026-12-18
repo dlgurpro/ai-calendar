@@ -1,4 +1,4 @@
-import type { Category, NewSchedule } from './types'
+import { DEFAULT_LABELS, FALLBACK_LABEL_ID, type Category, type Label, type NewSchedule } from './types'
 import { addDays, fmt, parseDate, todayStr } from './dates'
 
 export interface ParsedInput {
@@ -9,19 +9,66 @@ export interface ParsedInput {
 }
 
 const WEEKDAY: Record<string, number> = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 }
+const REL: Record<string, number> = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }
+const DOW = '[일월화수목금토]'
+const WEEK_PREFIX = '다음\\s*주|이번\\s*주|담주|차주'
+const TITLES = '팀장|주임|과장|대리|부장|센터장|선생|사원|차장|실장'
+const STRONG_DEADLINE = /마감|제출|기한/
 
+/** 기본 라벨 id → 키워드. 팀에 해당 id의 라벨이 있을 때만 적용됩니다. (위에 있는 규칙이 우선) */
 const CATEGORY_RULES: [Category, RegExp][] = [
-  ['leave', /연차|휴가|반차|시간차|부재/],
+  ['leave', /연차|부재/],
+  ['vacation', /휴가|반차|시간차/],
   ['deadline', /마감|제출|보고|기한/],
-  ['work', /방문|상담|회의|면접|워크샵|워크숍|행사|교육|미팅/],
+  ['visit', /방문|상담|면접|출장|외근/],
+  ['meeting', /회의|미팅|간담|면담/],
+  ['edu', /교육|강의|연수|세미나|특강/],
+  ['event', /행사|워크샵|워크숍|종무식|시무식|송년|회식|야유회|체육대회|기념식/],
 ]
+
+/**
+ * 일정 문장에서 라벨을 고릅니다.
+ * 1) 마감·제출·기한이 있으면 마감 (부재 라벨이 아닌 한 이름 매칭보다 우선)
+ * 2) 팀이 만든 라벨 이름이 문장에 들어 있으면 그 라벨 (긴 이름 우선)
+ * 3) 기본 키워드 규칙  4) 기타
+ */
+function pickCategory(text: string, labels: Label[]): Category {
+  const byName = [...labels]
+    .filter((l) => l.id !== FALLBACK_LABEL_ID && l.name.trim())
+    .sort((a, b) => b.name.length - a.name.length)
+    .find((l) => text.includes(l.name.trim()))
+  const deadline = labels.find((l) => l.id === 'deadline')
+  if (deadline && STRONG_DEADLINE.test(text) && byName?.kind !== 'leave') return deadline.id
+  if (byName) return byName.id
+  for (const [id, re] of CATEGORY_RULES) {
+    if (re.test(text) && labels.some((l) => l.id === id)) return id
+  }
+  return FALLBACK_LABEL_ID
+}
+
+/** 날짜·시간을 걷어낸 뒤 남은 조사/요청 표현을 정리해 제목을 깔끔하게 만듭니다 */
+function tidyTitle(t: string) {
+  return t
+    // 요청 말투: "처리해줘", "등록해 주세요", "추가해줘", "잡아줘" …
+    .replace(/(?:처리|등록|추가|입력|생성|저장|기록|표시|잡아|넣어|올려|적어)\s*(?:해|하여|해서)?\s*(?:줘|주세요|줄래|주라|라)\s*[.!?]*/g, ' ')
+    .replace(/(?:해|좀)\s*(?:줘|주세요)\s*[.!?]*\s*$/, ' ')
+    // 시간대 말만 남은 경우("내일 오후 회의")
+    .replace(/(?<![가-힣])(?:오전|오후|아침|저녁|새벽)(?![가-힣])/g, ' ')
+    // 남은 연결어/조사 토큰
+    .replace(/(^|\s)(?:부터|까지|에서|동안|에는|에|은|는|~|∼|–)(?=\s|$)/g, ' ')
+    // 조사: "팀장님은" → "팀장님", "휴가로" → "휴가"
+    .replace(/(님|씨)(?:은|는|이|가)(?=\s|$)/g, '$1')
+    .replace(/(연차|휴가|반차|시간차)(?:으로|로)(?=\s|$)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 function pad(n: number) {
   return String(n).padStart(2, '0')
 }
 
 /** 자연어 한 줄 → 일정 초안 (1차 정규식 파싱). 이후 Edge Function(AI)로 대체/보강 가능하도록 순수 함수로 유지 */
-export function parseInput(raw: string, today = todayStr()): ParsedInput {
+export function parseInput(raw: string, today = todayStr(), labels: Label[] = DEFAULT_LABELS): ParsedInput {
   let text = ` ${raw.trim()} `
   const cut = (re: RegExp) => {
     text = text.replace(re, ' ')
@@ -41,82 +88,163 @@ export function parseInput(raw: string, today = todayStr()): ParsedInput {
     if (cand.getTime() < todayDate.getTime() - 60 * 86400000) y += 1
     return `${y}-${pad(mo)}-${pad(d)}`
   }
+  /** 종료일의 월/일로 날짜 만들기. 시작일보다 앞서면 다음 해로 넘김 (예: 12/28~1/3) */
+  const endFrom = (s: string, mo: number, d: number) => {
+    const y = Number(s.slice(0, 4))
+    const e = `${y}-${pad(mo)}-${pad(d)}`
+    return e < s ? `${y + 1}-${pad(mo)}-${pad(d)}` : e
+  }
+  /** 요일 → 날짜. 접두("다음 주")가 있으면 그 주의 요일, 없으면 오늘을 포함해 가장 가까운 그 요일 */
+  const weekdayDate = (prefix: string | undefined, dow: string) => {
+    const target = WEEKDAY[dow]
+    if (!prefix) return addDays(today, (target - todayDate.getDay() + 7) % 7)
+    const weekShift = /이번/.test(prefix) ? 0 : 7
+    const mondayOffset = -((todayDate.getDay() + 6) % 7) // 이번 주 월요일
+    return addDays(today, mondayOffset + weekShift + ((target + 6) % 7))
+  }
 
-  if ((m = text.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/))) {
+  const RANGE_KO = /(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:부터|~|∼|–|-|에서)\s*(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일?\s*(?:까지)?/
+  const RANGE_SLASH = /(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:부터|~|∼|–|-)\s*(?:(\d{1,2})\s*\/\s*)?(\d{1,2})(?![\d:])\s*(?:까지)?/
+  const DURATION = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:부터)?\s*(\d{1,2})\s*일\s*(?:간|동안)/ // "1월 1일부터 3일간"
+  const REL_DUR = /(오늘|내일|모레|글피)\s*부터\s*(\d{1,2})\s*일\s*(?:간|동안)/ // "내일부터 3일간"
+  const REL_RANGE = /(오늘|내일|모레|글피)\s*부터\s*(오늘|내일|모레|글피)\s*까지/
+  const WD_RANGE = new RegExp(`(${WEEK_PREFIX})?\\s*(${DOW})요일\\s*(?:부터|~|∼|–|-)\\s*(?:(${WEEK_PREFIX})\\s*)?(${DOW})요일\\s*(?:까지)?`)
+  const AFTER = /(?:(\d{1,2})\s*(일|주)|(일주일))\s*(?:후|뒤)/ // "3일 후", "2주 뒤", "일주일 후"
+
+  if ((m = text.match(DURATION))) {
+    start = monthDay(+m[1], +m[2])
+    end = addDays(start, Math.max(0, +m[3] - 1))
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(REL_DUR))) {
+    start = addDays(today, REL[m[1]])
+    end = addDays(start, Math.max(0, +m[2] - 1))
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(REL_RANGE))) {
+    start = addDays(today, REL[m[1]])
+    end = addDays(today, REL[m[2]])
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(WD_RANGE))) {
+    start = weekdayDate(m[1], m[2])
+    end = m[3] ? weekdayDate(m[3], m[4]) : addDays(start, (WEEKDAY[m[4]] - WEEKDAY[m[2]] + 7) % 7)
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(RANGE_KO))) {
+    start = monthDay(+m[1], +m[2])
+    end = endFrom(start, m[3] ? +m[3] : +m[1], +m[4])
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(RANGE_SLASH))) {
+    start = monthDay(+m[1], +m[2])
+    end = endFrom(start, m[3] ? +m[3] : +m[1], +m[4])
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/))) {
     start = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`
     cut(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
   } else if ((m = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/))) {
     start = monthDay(+m[1], +m[2])
     cut(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/)
-    // 범위: "12월 24일부터 27일까지" / "12월 24일~27일"
-    const r = text.match(/^\s*(?:부터|~|-)\s*(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일\s*(?:까지)?/)
-    if (r) {
-      const mo = r[1] ? +r[1] : +start.slice(5, 7)
-      end = `${start.slice(0, 4)}-${pad(mo)}-${pad(+r[2])}`
-      text = text.replace(r[0], ' ')
-    }
   } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:])/))) {
     start = monthDay(+m[1], +m[2])
     cut(/(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:])/)
-  } else if ((m = text.match(/(다음\s*주|이번\s*주|담주|차주)\s*([일월화수목금토])요일?/))) {
-    const base = todayDate.getDay()
-    const target = WEEKDAY[m[2]]
-    const weekShift = /이번/.test(m[1]) ? 0 : 7
-    const mondayOffset = -((base + 6) % 7) // 이번 주 월요일
-    const targetOffset = (target + 6) % 7
-    start = addDays(today, mondayOffset + weekShift + targetOffset)
-    cut(/(다음\s*주|이번\s*주|담주|차주)\s*([일월화수목금토])요일?/)
+  } else if ((m = text.match(/(다음\s*달|담달|이번\s*달)\s*(\d{1,2})\s*일/))) {
+    const d = new Date(year, todayDate.getMonth() + (/이번/.test(m[1]) ? 0 : 1), +m[2])
+    start = fmt(d)
+    cut(/(다음\s*달|담달|이번\s*달)\s*(\d{1,2})\s*일/)
+  } else if ((m = text.match(/이번\s*달\s*말|월말/))) {
+    start = fmt(new Date(year, todayDate.getMonth() + 1, 0))
+    cut(/이번\s*달\s*말|월말/)
+  } else if ((m = text.match(AFTER))) {
+    start = addDays(today, m[3] ? 7 : +m[1] * (m[2] === '주' ? 7 : 1))
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(new RegExp(`(${WEEK_PREFIX})\\s*(${DOW})요일?`)))) {
+    start = weekdayDate(m[1], m[2])
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(new RegExp(`(?<![가-힣])(${DOW})요일`)))) {
+    start = weekdayDate(undefined, m[1]) // 요일만 말하면 오늘을 포함해 가장 가까운 그 요일
+    text = text.replace(m[0], ' ')
   } else if ((m = text.match(/(오늘|내일|모레|글피)/))) {
-    start = addDays(today, { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }[m[1] as '오늘'])
+    start = addDays(today, REL[m[1]])
     cut(/(오늘|내일|모레|글피)/)
-  } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*일(?=\s)/))) {
+  } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*일(?=\s|에|은|는|부터|까지|$)/))) {
     // "24일 ..." (이번 달, 지났으면 다음 달)
     const d = new Date(year, todayDate.getMonth(), +m[1])
     if (d.getTime() < todayDate.getTime()) d.setMonth(d.getMonth() + 1)
     start = fmt(d)
-    cut(/(?<![\d:])(\d{1,2})\s*일(?=\s)/)
+    cut(/(?<![\d:])(\d{1,2})\s*일(?=\s|에|은|는|부터|까지|$)/)
   }
   const hasDate = start !== null
+  // 날짜를 이미 읽었다면 "1월 2일 토요일"처럼 덧붙은 요일은 제목에서 뺀다
+  if (hasDate) cut(new RegExp(`(?<![가-힣])${DOW}요일`, 'g'))
 
   // ---- 시간 ----
   let time: string | null = null
+  let endTime: string | null = null
+  const AP = '오전|오후|아침|저녁|밤|새벽|낮'
+  const apOf = (w?: string) => (!w ? undefined : /오전|아침|새벽/.test(w) ? '오전' : '오후')
   const hm = (h: number, min: number, ampm?: string) => {
     if (ampm === '오후' && h < 12) h += 12
     if (ampm === '오전' && h === 12) h = 0
     if (!ampm && h >= 1 && h <= 6) h += 12 // "2시" → 오후로 추정
     return `${pad(h)}:${pad(min)}`
   }
-  if ((m = text.match(/(오전|오후|아침|저녁)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?/))) {
-    const ap = m[1] === '아침' ? '오전' : m[1] === '저녁' ? '오후' : m[1]
-    time = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, ap)
-    cut(/(오전|오후|아침|저녁)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?/)
-  } else if ((m = text.match(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/))) {
+  const SEP = '(?:~|∼|–|-|부터)'
+  const KO_T = `(?:(${AP})\\s*)?(\\d{1,2})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?`
+  const T_RANGE_KO = new RegExp(`${KO_T}\\s*${SEP}\\s*(?:(${AP})\\s*)?(\\d{1,2})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?\\s*(?:까지)?`)
+  const T_RANGE_COLON = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)\s*(?:~|∼|–|-|부터)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])\s*(?:까지)?/
+  const T_ONE_KO = new RegExp(KO_T)
+  if ((m = text.match(T_RANGE_KO))) {
+    const ap1 = apOf(m[1])
+    time = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, ap1)
+    const eh = +m[6]
+    const emin = m[8] ? 30 : m[7] ? +m[7] : 0
+    endTime = hm(eh, emin, apOf(m[5]) ?? ap1)
+    if (!m[5] && endTime <= time) endTime = hm(eh, emin, '오후')
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(T_RANGE_COLON))) {
     time = `${pad(+m[1])}:${m[2]}`
-    cut(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/)
+    endTime = `${pad(+m[3])}:${m[4]}`
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(T_ONE_KO))) {
+    time = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, apOf(m[1]))
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/))) {
+    time = `${pad(+m[1])}:${m[2]}`
+    text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/정오/))) {
+    time = '12:00'
+    cut(/정오/)
   }
+  if (time && endTime && endTime <= time) endTime = null // 끝이 시작보다 빠르면 잘못 읽은 것
   const hasTime = time !== null
 
   // ---- 카테고리 ----
   const full = raw
-  let category: Category = 'etc'
-  for (const [c, re] of CATEGORY_RULES) {
-    if (re.test(full)) {
-      category = c
-      break
+  const category = pickCategory(full, labels)
+
+  // ---- 담당자: "이혁 팀장님", "정은님", "정민 연차", "채연/한재원 연차" ----
+  const assignee_names: string[] = []
+  const NOT_NAME = /(까지|부터|에서|으로|동안|내일|오늘|모레|다음|이번|오전|오후|처리|요일|일정)/
+  const ONLY_TITLE = new RegExp(`^(?:${TITLES})$`)
+  const stripTitle = (n: string) => {
+    const t = n.replace(new RegExp(`(?:${TITLES})$`), '')
+    return t.length >= 2 ? t : n
+  }
+  const a = text.match(new RegExp(`([가-힣]{2,4})\\s*(?:${TITLES})?님`))
+  if (a && !NOT_NAME.test(a[1]) && !ONLY_TITLE.test(a[1])) {
+    assignee_names.push(stripTitle(a[1]))
+  } else {
+    const b = text.match(new RegExp(`((?:[가-힣]{2,4}\\s*[,/·&、]\\s*)*[가-힣]{2,4})\\s*(?:${TITLES})?님?\\s*(?:은|는|이|가)?\\s*(?:연차|휴가|반차|시간차)`))
+    if (b) {
+      for (const n of b[1].split(/\s*[,/·&、]\s*/)) {
+        if (n && !NOT_NAME.test(n) && !ONLY_TITLE.test(n)) assignee_names.push(stripTitle(n))
+      }
     }
   }
 
-  // ---- 담당자: "정민 연차", "신현주 반차" ----
-  const assignee_names: string[] = []
-  const who = full.match(/([가-힣]{2,4})\s*(?:님|주임님|팀장님)?\s*(연차|휴가|반차|시간차)/)
-  if (who && !/(내일|오늘|모레|다음|이번|오전|오후)/.test(who[1])) assignee_names.push(who[1])
-
   // ---- 제목 ----
-  const title = text.replace(/\s+/g, ' ').replace(/^(에|은|는|에서)\s/, '').trim() || raw.trim()
+  const title = tidyTitle(text) || raw.trim()
 
   const startDate = start ?? today
   const endDate = end && end >= startDate ? end : startDate
-  const isLeave = category === 'leave'
+  const isLeave = labels.find((l) => l.id === category)?.kind === 'leave'
 
   return {
     hasDate,
@@ -127,7 +255,7 @@ export function parseInput(raw: string, today = todayStr()): ParsedInput {
       start_date: startDate,
       end_date: endDate,
       start_time: time,
-      end_time: null,
+      end_time: endTime,
       is_all_day: isLeave && !time,
       is_completed: false,
       status: 'todo',

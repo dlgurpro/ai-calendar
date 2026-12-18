@@ -1,6 +1,7 @@
-import { CATEGORY_STYLE, isBar, type Schedule } from '../lib/types'
-import { DOW, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
-import { CheckBox, hasCheck } from './common'
+import { isBar, type Schedule } from '../lib/types'
+import { useLabels } from '../lib/labels'
+import { useEffect, useRef, useState } from 'react'
+import { DOW, ampm, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
 
 interface Props {
   cursor: string
@@ -10,25 +11,38 @@ interface Props {
   onSelect: (d: string) => void
   onCreate: (d: string) => void
   onOpen: (s: Schedule) => void
-  onToggle: (s: Schedule, done: boolean) => void
 }
 
-const MAX_DOTS = 3
+/**
+ * 한 주(행) 높이에 따라 칸 안의 크기를 3단계로 줄여서, 창이 작아져도 스크롤 없이 달력 전체가 창 높이에 맞춰지게 합니다.
+ * dateH/laneH/dotH/pad는 일정이 몇 줄 들어가는지 계산하는 데 쓰는 px 치수입니다.
+ */
+/** 이보다 낮은 창에서는 주 높이를 더 줄이지 않고 달력 영역만 스크롤됩니다 */
+const MIN_ROW = 36
 
-export function MonthView({ cursor, selected, today, items, onSelect, onCreate, onOpen, onToggle }: Props) {
-  const weeks = monthGrid(cursor)
+function density(rowH: number) {
+  if (rowH === 0 || rowH >= 120)
+    return { dateH: 34, laneH: 22, dotH: 24, pad: 6, wrap: 'pb-1 pt-1.5', date: 'h-6 min-w-6 text-[13px]', bar: 'text-[12.5px]', item: 'py-0.5 text-[13px]', sub: 'text-[11px]', dot: 'h-2 w-2' }
+  if (rowH >= 80)
+    return { dateH: 26, laneH: 18, dotH: 19, pad: 3, wrap: 'pb-0.5 pt-1', date: 'h-5 min-w-5 text-xs', bar: 'text-[11px]', item: 'py-px text-xs', sub: 'text-[10px]', dot: 'h-1.5 w-1.5' }
+  return { dateH: 20, laneH: 15, dotH: 15, pad: 2, wrap: 'pb-0 pt-0.5', date: 'h-4 min-w-4 text-[11px] leading-none', bar: 'text-[10px] leading-none', item: 'py-0 text-[11px] leading-[14px]', sub: 'text-[9px]', dot: 'h-1.5 w-1.5' }
+}
+
+export function MonthView({ cursor, selected, today, items, onSelect, onCreate, onOpen }: Props) {
   const curMonth = monthOf(cursor)
+  // 마지막 주가 전부 다음 달이면 숨겨서 5주/6주로 자동 조절
+  const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === curMonth)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="grid grid-cols-7 border-b border-line text-center text-xs font-medium dark:border-slate-800">
+      <div className="grid grid-cols-7 border-b border-line text-center text-[13px] font-medium dark:border-slate-800 [@media(max-height:480px)]:text-[11px]">
         {DOW.map((d, i) => (
-          <div key={d} className={`py-2 ${i === 0 ? 'text-rose-500' : i === 6 ? 'text-sky-500' : 'text-slate-400'}`}>
+          <div key={d} className={`py-2.5 [@media(max-height:480px)]:py-1 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : 'text-slate-400'}`}>
             {d}
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-rows-6">
+      <div className="grid min-h-0 flex-1 overflow-y-auto" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(${MIN_ROW}px, 1fr))` }}>
         {weeks.map((week) => (
           <WeekRow
             key={week[0]}
@@ -40,7 +54,6 @@ export function MonthView({ cursor, selected, today, items, onSelect, onCreate, 
             onSelect={onSelect}
             onCreate={onCreate}
             onOpen={onOpen}
-            onToggle={onToggle}
           />
         ))}
       </div>
@@ -57,8 +70,18 @@ function WeekRow({
   onSelect,
   onCreate,
   onOpen,
-  onToggle,
 }: Omit<Props, 'cursor'> & { week: string[]; curMonth: string }) {
+  const { labelOf } = useLabels()
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [rowH, setRowH] = useState(0)
+  useEffect(() => {
+    const el = rowRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setRowH(el.clientHeight))
+    ro.observe(el)
+    setRowH(el.clientHeight)
+    return () => ro.disconnect()
+  }, [])
   const first = week[0]
   const last = week[6]
 
@@ -85,11 +108,15 @@ function WeekRow({
     lanes.push({ ...b, lane })
   }
   const laneCount = laneEnds.length
+  const z = density(rowH)
+  // 열마다 실제로 막대가 차지하는 줄 수 (막대가 없는 열은 위쪽부터 점 일정을 채울 수 있음)
+  const usedLanes = week.map((_, c) => lanes.reduce((m, b) => (b.col <= c && c <= b.end ? Math.max(m, b.lane + 1) : m), 0))
 
   return (
     <div
+      ref={rowRef}
       className="relative grid min-h-0 grid-cols-7 overflow-hidden border-b border-line dark:border-slate-800"
-      style={{ gridTemplateRows: `auto repeat(${laneCount}, 22px) 1fr` }}
+      style={{ gridTemplateRows: `auto repeat(${laneCount}, ${z.laneH}px) 1fr` }}
     >
       {/* 날짜 칸 배경 */}
       {week.map((d, i) => {
@@ -101,7 +128,7 @@ function WeekRow({
             onClick={() => onSelect(d)}
             onDoubleClick={() => onCreate(d)}
             className={`group border-r border-line transition dark:border-slate-800 ${i === 6 ? 'border-r-0' : ''} ${
-              isSel ? 'bg-sky-50/60 dark:bg-sky-500/5' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+              isSel ? 'bg-slate-50 dark:bg-slate-800/50' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
             }`}
             style={{ gridColumn: i + 1, gridRow: `1 / span ${laneCount + 2}` }}
           />
@@ -115,13 +142,13 @@ function WeekRow({
         return (
           <div
             key={d}
-            className="pointer-events-none z-10 flex items-center justify-between px-1.5 pb-0.5 pt-1.5"
+            className={`pointer-events-none z-10 flex items-center justify-center ${z.wrap}`}
             style={{ gridColumn: i + 1, gridRow: 1 }}
           >
             <span
-              className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs font-semibold ${
+              className={`grid ${z.date} place-items-center rounded-full px-1 font-medium ${
                 isToday
-                  ? 'bg-sky-500 text-white'
+                  ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900'
                   : !inMonth
                     ? 'text-slate-300 dark:text-slate-600'
                     : i === 0
@@ -151,11 +178,10 @@ function WeekRow({
               onOpen(s)
             }}
             title={s.title}
-            className={`flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left text-xs font-medium text-white transition hover:brightness-95 ${
-              CATEGORY_STYLE[s.category].bar
-            } ${cutL ? 'rounded-l-none' : 'rounded-l-md'} ${cutR ? 'rounded-r-none' : 'rounded-r-md'} ${s.is_completed ? 'opacity-45' : ''}`}
+            className={`flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left ${z.bar} font-bold text-white transition hover:brightness-95 ${
+              labelOf(s.category).style.bar
+            } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'} ${s.is_completed ? 'opacity-45' : ''}`}
           >
-            {hasCheck(s) && !cutL && <CheckBox onBar checked={s.is_completed} onChange={(v) => onToggle(s, v)} />}
             <span className={`truncate ${s.is_completed ? 'line-through' : ''}`}>
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}</span>}
               {s.title}
@@ -169,13 +195,16 @@ function WeekRow({
         const dots = items
           .filter((s) => !isBar(s) && s.start_date === d)
           .sort((a, b) => (a.start_time ?? '99').localeCompare(b.start_time ?? '99'))
+        // 이 열에서 날짜·막대를 뺀 공간에 점 일정이 몇 줄 들어가는지 (넘치면 마지막 한 줄을 +N 알약에 씀)
+        const fit = Math.max(0, Math.floor((rowH - z.dateH - usedLanes[i] * z.laneH - z.pad) / z.dotH))
+        const shown = dots.length <= fit ? dots.length : Math.max(0, fit - 1)
         return (
           <div
             key={d}
-            className="z-10 flex min-h-0 flex-col gap-px overflow-hidden px-1 pb-1"
-            style={{ gridColumn: i + 1, gridRow: laneCount + 2 }}
+            className="pointer-events-none z-10 flex min-h-0 flex-col overflow-hidden px-1.5 pb-1"
+            style={{ gridColumn: i + 1, gridRow: `2 / span ${laneCount + 1}`, paddingTop: usedLanes[i] * z.laneH }}
           >
-            {dots.slice(0, MAX_DOTS).map((s) => (
+            {dots.slice(0, shown).map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -184,20 +213,20 @@ function WeekRow({
                   onOpen(s)
                 }}
                 title={s.title}
-                className={`flex items-center gap-1 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700/50 ${
+                className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-slate-700/50 ${
                   s.is_completed ? 'line-through opacity-45' : ''
                 }`}
               >
-                {hasCheck(s) ? (
-                  <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} />
-                ) : (
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_STYLE[s.category].dot}`} />
-                )}
-                <span className="truncate font-medium">{s.title}</span>
-                {s.start_time && <span className="ml-auto shrink-0 text-[10px] text-slate-400">{hhmm(s.start_time)}</span>}
+                <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot}`} />
+                <span className="truncate">{s.title}</span>
+                {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{ampm(s.start_time)}</span>}
               </button>
             ))}
-            {dots.length > MAX_DOTS && <span className="px-1 text-[10px] text-slate-400">+{dots.length - MAX_DOTS}개 더</span>}
+            {dots.length > shown && (
+              <span className={`mt-0.5 self-end rounded-full bg-slate-100 px-1.5 ${z.sub} font-semibold text-slate-500 dark:bg-slate-700 dark:text-slate-300`}>
+                +{dots.length - shown}
+              </span>
+            )}
           </div>
         )
       })}

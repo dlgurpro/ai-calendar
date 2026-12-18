@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import type { Schedule } from '../lib/types'
 import { koDate } from '../lib/dates'
 import { ScheduleCard } from './common'
+import { useLabels } from '../lib/labels'
 
 interface Props {
   date: string
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function DayList({ date, today, items, onOpen, onToggle, onCreate, sections = false }: Props) {
+  const { kindOf } = useLabels()
   const day = items
     .filter((s) => s.start_date <= date && s.end_date >= date)
     .sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? ''))
@@ -43,10 +45,10 @@ export function DayList({ date, today, items, onOpen, onToggle, onCreate, sectio
   }
 
   const pending = items
-    .filter((s) => s.category === 'deadline' && !s.is_completed && s.end_date <= date)
+    .filter((s) => kindOf(s.category) === 'task' && !s.is_completed && s.end_date <= date)
     .sort((a, b) => a.end_date.localeCompare(b.end_date))
-  const away = day.filter((s) => s.category === 'leave')
-  const rest = day.filter((s) => s.category !== 'leave')
+  const away = day.filter((s) => kindOf(s.category) === 'leave')
+  const rest = day.filter((s) => kindOf(s.category) !== 'leave')
 
   const Section = ({ title, count, children }: { title: string; count: number; children: React.ReactNode }) => (
     <section className="space-y-2">
@@ -61,7 +63,7 @@ export function DayList({ date, today, items, onOpen, onToggle, onCreate, sectio
   return (
     <div className="space-y-5 p-4">
       {head}
-      <Section title="미완료 마감" count={pending.length}>
+      <Section title="미완료 할 일" count={pending.length}>
         <div className="space-y-2">{pending.map(card)}</div>
       </Section>
       <Section title="일정" count={rest.length}>

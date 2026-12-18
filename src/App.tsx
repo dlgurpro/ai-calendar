@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { useSchedules } from './lib/store'
+import { useLabelStore, useSchedules } from './lib/store'
+import { LabelsProvider } from './lib/labels'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
 import { TopBar, type CatFilter, type View } from './components/TopBar'
@@ -12,6 +13,8 @@ import { MobileCalendar } from './components/MobileCalendar'
 import { DayList } from './components/DayList'
 import { InputBar } from './components/InputBar'
 import { ScheduleModal, type ModalTarget } from './components/ScheduleModal'
+import { LabelManager } from './components/LabelManager'
+import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
 import { useMedia } from './components/common'
 
@@ -36,6 +39,8 @@ const blank = (date: string): NewSchedule => ({
 
 function Main({ teamId }: { teamId: string | null }) {
   const { items, add, update, remove } = useSchedules(teamId)
+  const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
+  const [labelMgr, setLabelMgr] = useState(false)
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -67,8 +72,35 @@ function Main({ teamId }: { teamId: string | null }) {
   }, [items, filter, query])
   const visible = useMemo(() => (hideDone ? base.filter((s) => !s.is_completed) : base), [base, hideDone])
 
-  const toggle = (s: Schedule, done: boolean) => update(s.id, { is_completed: done })
-  const move = (s: Schedule, status: Status) => update(s.id, { status })
+  /** 라벨을 지우면 그 라벨의 일정은 '기타'로 옮깁니다 */
+  const deleteLabel = (id: string) => {
+    items.filter((s) => s.category === id).forEach((s) => update(s.id, { category: 'etc' }))
+    if (filter === id) setFilter('all')
+    removeLabel(id)
+  }
+  const labelCounts = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const s of items) m[s.category] = (m[s.category] ?? 0) + 1
+    return m
+  }, [items])
+
+  /** 보드 이동: 담당자가 없으면 '할 일'에서 다른 단계로 나갈 수 없고, 먼저 담당자를 정하게 함 */
+  const [assignPrompt, setAssignPrompt] = useState<{ s: Schedule; status: Status } | null>(null)
+  const move = (s: Schedule, status: Status) => {
+    if (status !== 'todo' && s.assignee_names.length === 0) return setAssignPrompt({ s, status })
+    update(s.id, { status })
+  }
+  /** 완료 체크: 담당자가 없으면 완료할 수 없고 담당자부터 정하게 함 (체크 해제는 자유) */
+  const toggle = (s: Schedule, done: boolean) => {
+    if (done && s.assignee_names.length === 0) return setAssignPrompt({ s, status: 'done' })
+    update(s.id, { is_completed: done })
+  }
+  /** 팀에서 이미 쓴 담당자 이름, 많이 쓴 순 */
+  const assigneeSuggestions = useMemo(() => {
+    const n: Record<string, number> = {}
+    for (const s of items) for (const a of s.assignee_names) n[a] = (n[a] ?? 0) + 1
+    return Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 10)
+  }, [items])
   const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
   const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
 
@@ -101,6 +133,7 @@ function Main({ teamId }: { teamId: string | null }) {
   )
 
   return (
+    <LabelsProvider labels={labels}>
     <div className="flex h-full flex-col bg-white dark:bg-slate-900">
       <TopBar
         title={title}
@@ -118,6 +151,7 @@ function Main({ teamId }: { teamId: string | null }) {
         dark={dark}
         onDark={() => setDark(!dark)}
         onDrawer={() => setDrawer(!drawer)}
+        onManageLabels={() => setLabelMgr(true)}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -133,7 +167,10 @@ function Main({ teamId }: { teamId: string | null }) {
             />
           ) : view === 'month' ? (
             isMd ? (
-              <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} onToggle={toggle} />
+              // xl 미만에서는 입력 바가 하단에 고정되므로 그만큼 비워서 마지막 주가 가려지지 않게 함
+              <div className="h-full pb-20 xl:pb-0 [@media(max-height:480px)]:pb-0">
+                <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} />
+              </div>
             ) : (
               <div className="h-full overflow-y-auto pb-40">
                 <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} />
@@ -170,7 +207,7 @@ function Main({ teamId }: { teamId: string | null }) {
 
       {/* xl 미만: 하단 고정 입력 바 */}
       {!isXl && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-3 pb-3 pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-3 pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
           {input('mx-auto max-w-2xl')}
         </div>
       )}
@@ -183,8 +220,25 @@ function Main({ teamId }: { teamId: string | null }) {
           onCreate={add}
           onUpdate={update}
           onDelete={remove}
+          onManageLabels={() => setLabelMgr(true)}
         />
       )}
+
+      {assignPrompt && (
+        <AssigneePrompt
+          schedule={assignPrompt.s}
+          status={assignPrompt.status}
+          suggestions={assigneeSuggestions}
+          onClose={() => setAssignPrompt(null)}
+          onConfirm={(names) => {
+            update(assignPrompt.s.id, { assignee_names: names, status: assignPrompt.status })
+            setAssignPrompt(null)
+          }}
+        />
+      )}
+
+      {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>
+    </LabelsProvider>
   )
 }

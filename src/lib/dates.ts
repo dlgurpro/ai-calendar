@@ -44,6 +44,13 @@ export function koDate(s: string) {
 
 export const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '')
 
+/** 오전/오후 12시간제 (예: 14:00 → 오후 2:00) */
+export function ampm(t: string | null) {
+  if (!t) return ''
+  const [h, m] = t.split(':').map(Number)
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`
+}
+
 /** 마감 D-day 계산: 양수=남음, 0=오늘, 음수=지연 */
 export function ddayInfo(end: string, today = todayStr()) {
   const diff = diffDays(end, today)

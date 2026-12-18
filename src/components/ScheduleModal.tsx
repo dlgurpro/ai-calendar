@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
-import { CATEGORY_STYLE, STATUS_LABEL, type Category, type NewSchedule, type Schedule, type Status } from '../lib/types'
+import { Settings2 } from 'lucide-react'
+import { STATUS_LABEL, type NewSchedule, type Schedule, type Status } from '../lib/types'
+import { useLabels } from '../lib/labels'
 
 export type ModalTarget = { mode: 'edit'; schedule: Schedule } | { mode: 'create'; draft: NewSchedule }
 
@@ -10,19 +12,30 @@ interface Props {
   onCreate: (d: NewSchedule) => void
   onUpdate: (id: string, patch: Partial<Schedule>) => void
   onDelete: (id: string) => void
+  onManageLabels: () => void
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-sky-400 dark:border-slate-700 dark:bg-slate-800'
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-800'
 
-export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }: Props) {
+export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels }: Props) {
+  const { labels } = useLabels()
   const base: NewSchedule = target.mode === 'edit' ? target.schedule : target.draft
   const [f, setF] = useState<NewSchedule>({ ...base })
   const [assignees, setAssignees] = useState(base.assignee_names.join(', '))
+  /** '할 일' 밖의 상태(진행 중·완료)는 담당자가 있어야 함. 없으면 담당자 칸을 강조 */
+  const [needWho, setNeedWho] = useState(false)
+  const whoRef = useRef<HTMLInputElement>(null)
+  const hasWho = () => assignees.split(/[,，]/).some((x) => x.trim())
+  const askWho = () => {
+    setNeedWho(true)
+    whoRef.current?.focus()
+  }
   const set = <K extends keyof NewSchedule>(k: K, v: NewSchedule[K]) => setF((p) => ({ ...p, [k]: v }))
 
   const save = () => {
     if (!f.title.trim()) return
+    if (f.status !== 'todo' && !hasWho()) return askWho()
     const out: NewSchedule = {
       ...f,
       title: f.title.trim(),
@@ -41,31 +54,43 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }:
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:max-w-md sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900 sm:max-w-md sm:rounded-3xl"
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center justify-between px-5 pb-3 pt-5">
           <h2 className="text-base font-bold">{target.mode === 'edit' ? '일정 상세' : '새 일정'}</h2>
           <button onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
             <X size={18} />
           </button>
         </div>
 
-        <div className="space-y-3">
+        {/* 입력 영역만 스크롤, 제목과 하단 버튼은 고정 */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-2">
           <input autoFocus className={`${inputCls} text-base font-semibold`} placeholder="제목" value={f.title} onChange={(e) => set('title', e.target.value)} />
 
-          <div className="flex gap-1.5">
-            {(Object.keys(CATEGORY_STYLE) as Category[]).map((c) => (
+          <div className="flex flex-wrap gap-1.5">
+            {labels.map((l) => (
               <button
-                key={c}
-                onClick={() => set('category', c)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-                  f.category === c ? `${CATEGORY_STYLE[c].soft} ${CATEGORY_STYLE[c].text} ring-1 ${CATEGORY_STYLE[c].ring}` : 'bg-slate-50 text-slate-400 dark:bg-slate-800'
+                key={l.id}
+                onClick={() => {
+                  set('category', l.id)
+                  if (l.kind === 'leave' && !f.start_time) set('is_all_day', true)
+                }}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  f.category === l.id ? `${l.style.soft} ${l.style.text} ring-1 ${l.style.ring}` : 'bg-slate-50 text-slate-400 dark:bg-slate-800'
                 }`}
               >
-                <span className={`h-2 w-2 rounded-full ${CATEGORY_STYLE[c].dot}`} />
-                {CATEGORY_STYLE[c].label}
+                <span className={`h-2 w-2 rounded-full ${l.style.dot}`} />
+                {l.name}
               </button>
             ))}
+            <button
+              onClick={onManageLabels}
+              aria-label="업무 종류 관리"
+              title="업무 종류 관리"
+              className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <Settings2 size={14} />
+            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -88,11 +113,21 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }:
           </div>
 
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={f.is_all_day} onChange={(e) => set('is_all_day', e.target.checked)} className="h-4 w-4 accent-sky-500" />
+            <input type="checkbox" checked={f.is_all_day} onChange={(e) => set('is_all_day', e.target.checked)} className="h-4 w-4 accent-brand-500" />
             종일 (달력에 막대로 표시)
           </label>
 
-          <input className={inputCls} placeholder="담당자 (쉼표로 구분: 정민, 신현주)" value={assignees} onChange={(e) => setAssignees(e.target.value)} />
+          <input
+            ref={whoRef}
+            className={`${inputCls} ${needWho ? '!border-rose-400 ring-2 ring-rose-100 dark:ring-rose-500/20' : ''}`}
+            placeholder="담당자 (쉼표로 구분: 정민, 신현주)"
+            value={assignees}
+            onChange={(e) => {
+              setAssignees(e.target.value)
+              if (e.target.value.trim()) setNeedWho(false)
+            }}
+          />
+          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">진행 중·완료로 바꾸려면 담당자를 먼저 입력해 주세요.</p>}
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
           <div>
@@ -101,7 +136,10 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }:
               {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
                 <button
                   key={s}
-                  onClick={() => setF((p) => ({ ...p, status: s, is_completed: s === 'done' }))}
+                  onClick={() => {
+                    if (s !== 'todo' && !hasWho()) return askWho()
+                    setF((p) => ({ ...p, status: s, is_completed: s === 'done' }))
+                  }}
                   className={`flex-1 rounded-lg py-2 text-xs font-semibold ${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-slate-800'}`}
                 >
                   {STATUS_LABEL[s]}
@@ -111,7 +149,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }:
           </div>
         </div>
 
-        <div className="mt-5 flex gap-2">
+        <div className="flex gap-2 border-t border-line px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-slate-800">
           {target.mode === 'edit' && (
             <button
               onClick={() => {
@@ -125,7 +163,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete }:
               <Trash2 size={15} /> 삭제
             </button>
           )}
-          <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-40">
+          <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
             {target.mode === 'edit' ? '저장' : '등록'}
           </button>
         </div>

@@ -1,8 +1,9 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, PanelRight, Search, Sun, X } from 'lucide-react'
-import { CATEGORY_STYLE, type Category } from '../lib/types'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, PanelRight, Search, Settings2, Sun, X } from 'lucide-react'
+import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
-export type CatFilter = 'all' | Category
+/** 'all' 또는 라벨 id */
+export type CatFilter = string
 
 interface Props {
   title: string
@@ -20,6 +21,7 @@ interface Props {
   dark: boolean
   onDark: () => void
   onDrawer: () => void
+  onManageLabels: () => void
 }
 
 const VIEWS: [View, string][] = [
@@ -31,26 +33,25 @@ const VIEWS: [View, string][] = [
 export function TopBar(p: Props) {
   const searching = p.query !== ''
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-slate-800 md:px-4 xl:flex-nowrap">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-slate-800 md:px-4 xl:flex-nowrap [@media(max-height:480px)]:py-1.5">
       {/* 좌측 */}
       <div className="flex items-center gap-2">
-        <div className="grid h-8 w-8 place-items-center rounded-xl bg-sky-500 text-white">
+        <div className="hidden h-8 w-8 place-items-center rounded-xl bg-brand-500 text-white sm:grid">
           <CalendarCheck2 size={18} />
         </div>
         <button onClick={p.onToday} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
           오늘
         </button>
-        {p.view !== 'board' && (
-          <div className="flex items-center">
+        {/* 보드에서는 이전/다음 영역을 숨기되 자리는 유지해서, 가운데 월간·주간·보드 토글이 뷰를 바꿔도 같은 위치에 있게 함 */}
+        <div className={`flex items-center ${p.view === 'board' ? 'invisible' : ''}`} aria-hidden={p.view === 'board'}>
             <button onClick={p.onPrev} aria-label="이전" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
               <ChevronLeft size={18} />
             </button>
-            <h1 className="min-w-[8.5rem] text-center text-base font-bold tracking-tight md:text-lg">{p.title}</h1>
+            <h1 className="min-w-[7rem] text-center text-base font-bold tracking-tight sm:min-w-[8.5rem] md:text-lg">{p.title}</h1>
             <button onClick={p.onNext} aria-label="다음" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
               <ChevronRight size={18} />
             </button>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* 중앙: 알약 세그먼트 */}
@@ -60,7 +61,7 @@ export function TopBar(p: Props) {
             key={v}
             onClick={() => p.onView(v)}
             className={`flex-1 rounded-full px-4 py-1 text-xs font-semibold transition sm:flex-none ${
-              p.view === v ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-slate-500'
+              p.view === v ? 'bg-brand-500 text-white shadow-sm' : 'text-slate-500'
             }`}
           >
             {label}
@@ -104,15 +105,16 @@ export function TopBar(p: Props) {
       </div>
 
       {/* xl 미만: 필터 칩 한 줄 */}
-      <div className="no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 xl:hidden">
+      <div className="no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 xl:hidden [@media(max-height:480px)]:hidden">
         <Chips {...p} />
       </div>
     </header>
   )
 }
 
-function Chips({ filter, onFilter }: Pick<Props, 'filter' | 'onFilter'>) {
-  const opts: [CatFilter, string][] = [['all', '전체'], ...(Object.keys(CATEGORY_STYLE) as Category[]).map((c): [CatFilter, string] => [c, CATEGORY_STYLE[c].label])]
+function Chips({ filter, onFilter, onManageLabels }: Pick<Props, 'filter' | 'onFilter' | 'onManageLabels'>) {
+  const { labels } = useLabels()
+  const opts: [CatFilter, string][] = [['all', '전체'], ...labels.map((l): [CatFilter, string] => [l.id, l.name])]
   return (
     <>
       {opts.map(([k, label]) => (
@@ -123,10 +125,13 @@ function Chips({ filter, onFilter }: Pick<Props, 'filter' | 'onFilter'>) {
             filter === k ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
-          {k !== 'all' && <span className={`h-1.5 w-1.5 rounded-full ${CATEGORY_STYLE[k].dot}`} />}
+          {k !== 'all' && <span className={`h-1.5 w-1.5 rounded-full ${labels.find((l) => l.id === k)?.style.dot}`} />}
           {label}
         </button>
       ))}
+      <button onClick={onManageLabels} aria-label="업무 종류 관리" title="업무 종류 관리" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Settings2 size={14} />
+      </button>
     </>
   )
 }

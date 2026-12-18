@@ -1,4 +1,5 @@
-import { CATEGORY_STYLE, type Category, type Schedule } from '../lib/types'
+import type { Schedule } from '../lib/types'
+import { useLabels } from '../lib/labels'
 import { DOW, dayNum, monthGrid, monthOf } from '../lib/dates'
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
 
 /** 스마트폰용 미니 달력: 날짜 아래 카테고리별 컬러 점 */
 export function MobileCalendar({ cursor, selected, today, items, onSelect }: Props) {
+  const { labelOf } = useLabels()
   const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === monthOf(cursor))
   const cur = monthOf(cursor)
   return (
@@ -24,7 +26,7 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
       </div>
       <div className="grid grid-cols-7 gap-y-0.5">
         {weeks.flat().map((d, i) => {
-          const cats = [...new Set(items.filter((s) => s.start_date <= d && s.end_date >= d).map((s) => s.category))] as Category[]
+          const cats = [...new Set(items.filter((s) => s.start_date <= d && s.end_date >= d).map((s) => s.category))]
           const isSel = d === selected
           const isToday = d === today
           const dow = i % 7
@@ -32,12 +34,12 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
             <button
               key={d}
               onClick={() => onSelect(d)}
-              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-sky-50 dark:bg-sky-500/15' : ''}`}
+              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-slate-100 dark:bg-slate-700/50' : ''}`}
             >
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full text-[13px] font-semibold ${
                   isToday
-                    ? 'bg-sky-500 text-white'
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                     : monthOf(d) !== cur
                       ? 'text-slate-300 dark:text-slate-600'
                       : dow === 0
@@ -51,7 +53,7 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
               </span>
               <span className="flex h-1.5 gap-0.5">
                 {cats.slice(0, 3).map((c) => (
-                  <span key={c} className={`h-1.5 w-1.5 rounded-full ${CATEGORY_STYLE[c].dot}`} />
+                  <span key={c} className={`h-1.5 w-1.5 rounded-full ${labelOf(c).style.dot}`} />
                 ))}
               </span>
             </button>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { MOCK_SCHEDULES } from './mock'
-import { syncStatus, type NewSchedule, type Schedule } from './types'
+import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, type Label, type NewSchedule, type Schedule } from './types'
 
-const KEY = 'ai-calendar-mock-v2'
+const KEY = 'ai-calendar-mock-v3'
+const LABEL_KEY = 'ai-calendar-labels-v1'
 
 function loadMock(): Schedule[] {
   try {
@@ -101,4 +102,89 @@ export function useSchedules(teamId: string | null) {
   const resetMock = useCallback(() => setItems(MOCK_SCHEDULES), [])
 
   return { items, add, update, remove, resetMock }
+}
+
+function loadLabels(): Label[] {
+  try {
+    const raw = localStorage.getItem(LABEL_KEY)
+    if (raw) return JSON.parse(raw) as Label[]
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_LABELS
+}
+
+/** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
+export function useLabelStore(teamId: string | null) {
+  const [labels, setLabels] = useState<Label[]>(() => (supabase ? DEFAULT_LABELS : loadLabels()))
+
+  useEffect(() => {
+    if (!supabase) localStorage.setItem(LABEL_KEY, JSON.stringify(labels))
+  }, [labels])
+
+  useEffect(() => {
+    if (!supabase || !teamId) return
+    const sb = supabase
+    let alive = true
+    const load = async () => {
+      const { data } = await sb.from('labels').select('id,name,color,kind').eq('team_id', teamId).order('position')
+      if (!alive || !data) return
+      if (data.length === 0) {
+        // 라벨이 없는 팀(기존 팀 포함)은 기본 라벨로 시작
+        await sb.from('labels').insert(DEFAULT_LABELS.map((l, i) => ({ ...l, team_id: teamId, position: i })))
+        if (alive) setLabels(DEFAULT_LABELS)
+        return
+      }
+      setLabels(data as Label[])
+    }
+    load()
+    const ch = sb
+      .channel(`labels:${teamId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'labels', filter: `team_id=eq.${teamId}` }, load)
+      .subscribe()
+    return () => {
+      alive = false
+      sb.removeChannel(ch)
+    }
+  }, [teamId])
+
+  const addLabel = useCallback(
+    async (l: Omit<Label, 'id'>) => {
+      const label: Label = { ...l, id: `l-${crypto.randomUUID().slice(0, 8)}` }
+      const position = labels.length
+      setLabels((cur) => [...cur, label])
+      if (supabase && teamId) {
+        const { error } = await supabase.from('labels').insert({ ...label, team_id: teamId, position })
+        if (error) setLabels((cur) => cur.filter((x) => x.id !== label.id))
+      }
+    },
+    [teamId, labels.length],
+  )
+
+  const updateLabel = useCallback(
+    async (id: string, patch: Partial<Omit<Label, 'id'>>) => {
+      const prev = labels
+      setLabels((cur) => cur.map((l) => (l.id === id ? { ...l, ...patch } : l)))
+      if (supabase && teamId) {
+        const { error } = await supabase.from('labels').update(patch).eq('team_id', teamId).eq('id', id)
+        if (error) setLabels(prev)
+      }
+    },
+    [teamId, labels],
+  )
+
+  const removeLabel = useCallback(
+    async (id: string) => {
+      if (id === FALLBACK_LABEL_ID) return
+      const prev = labels
+      setLabels((cur) => cur.filter((l) => l.id !== id))
+      if (supabase && teamId) {
+        const { error } = await supabase.from('labels').delete().eq('team_id', teamId).eq('id', id)
+        if (error) setLabels(prev)
+      }
+    },
+    [teamId, labels],
+  )
+
+  return { labels, addLabel, updateLabel, removeLabel }
 }

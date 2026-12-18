@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
-import { CATEGORY_STYLE, type Schedule } from '../lib/types'
+import type { Schedule } from '../lib/types'
+import { useLabels } from '../lib/labels'
 import { ddayInfo, hhmm } from '../lib/dates'
 
 export function useMedia(query: string) {
@@ -51,11 +52,15 @@ export function CheckBox({
   )
 }
 
-/** 체크박스를 보여줄 일정(마감/업무) */
-export const hasCheck = (s: Schedule) => s.category === 'deadline' || s.category === 'work'
+/** 체크박스를 보여줄 일정: 유형이 '할 일'인 라벨 */
+export function useHasCheck() {
+  const { kindOf } = useLabels()
+  return (s: Schedule) => kindOf(s.category) === 'task'
+}
 
 /** 마감 임박(D-3 이내)/지연 카드용 붉은 D-day 배지. 완료된 일정은 표시하지 않음 */
 export function DdayBadge({ s, today, always = false }: { s: Schedule; today: string; always?: boolean }) {
+  const hasCheck = useHasCheck()
   if (s.is_completed || !hasCheck(s)) return null
   const { diff, label } = ddayInfo(s.end_date, today)
   if (!always && diff > 3) return null
@@ -71,7 +76,8 @@ export function DdayBadge({ s, today, always = false }: { s: Schedule; today: st
 }
 
 export function CategoryDot({ s, className = '' }: { s: Schedule; className?: string }) {
-  return <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_STYLE[s.category].dot} ${className}`} />
+  const { labelOf } = useLabels()
+  return <span className={`h-2 w-2 shrink-0 rounded-full ${labelOf(s.category).style.dot} ${className}`} />
 }
 
 export function timeLabel(s: Schedule) {
@@ -93,7 +99,10 @@ export function ScheduleCard({
   onToggle: (s: Schedule, done: boolean) => void
   dense?: boolean
 }) {
-  const st = CATEGORY_STYLE[s.category]
+  const { labelOf } = useLabels()
+  const hasCheck = useHasCheck()
+  const label = labelOf(s.category)
+  const st = label.style
   return (
     <div
       onClick={() => onOpen(s)}
@@ -104,7 +113,7 @@ export function ScheduleCard({
       <span className={`mt-1 h-8 w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'h-6' : ''}`} />
       <div className={`min-w-0 flex-1 ${s.is_completed ? 'line-through opacity-45' : ''}`}>
         <div className="flex items-center gap-1.5">
-          <span className={`text-[11px] font-semibold ${st.text}`}>{st.label}</span>
+          <span className={`text-[11px] font-semibold ${st.text}`}>{label.name}</span>
           {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (
             <span className="text-[11px] text-slate-400">

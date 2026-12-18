@@ -34,8 +34,8 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
 }
 
 const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-slate-800'
-const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-sky-400 dark:border-slate-700'
-const btn = 'w-full rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-50'
+const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-slate-700'
+const btn = 'w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -51,7 +51,7 @@ function Login() {
   return (
     <div className={card}>
       <div className="mb-5 flex items-center gap-2">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-sky-500 text-white">
+        <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500 text-white">
           <CalendarCheck2 size={19} />
         </div>
         <h1 className="text-lg font-bold">팀 캘린더</h1>
@@ -87,7 +87,7 @@ function TeamSetup({ onDone }: { onDone: (id: string) => void }) {
         <input className={input} placeholder="내 표시 이름" value={name} onChange={(e) => setName(e.target.value)} />
         <div className="flex gap-2">
           <input className={input} placeholder="새 팀 이름" value={team} onChange={(e) => setTeam(e.target.value)} />
-          <button className="shrink-0 rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!name || !team} onClick={() => run('create_team')}>생성</button>
+          <button className="shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!name || !team} onClick={() => run('create_team')}>생성</button>
         </div>
         <div className="flex gap-2">
           <input className={input} placeholder="초대 코드" value={code} onChange={(e) => setCode(e.target.value)} />

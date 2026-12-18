@@ -4,6 +4,13 @@
 
 html, body, #root { height: 100%; }
 body { @apply bg-white text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-100; font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; }
+/* 스크롤바: 평소에는 보이지 않고, 마우스를 올렸을 때만 아주 연하게 표시 (라이트/다크 공통) */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover { scrollbar-color: rgb(148 163 184 / 0.28) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
+*:hover::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.28); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
