@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { CalendarCheck2, User, UserPlus, Users, X } from 'lucide-react'
 import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
@@ -123,17 +123,12 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
     </>
   )
 
-  /** 묶음 하나: 제목 줄(아이콘·이름·건수) + 본문. 항상 펼쳐 두고 위아래로 이어서 보여준다 (접고 펴느라 스크롤을 오가지 않게 아코디언은 쓰지 않음) */
-  const group = (title: string, icon: React.ReactNode, x: Briefing, body: React.ReactNode) => (
-    <div className="mt-3 overflow-hidden rounded-2xl border-2 border-brand-300 dark:border-brand-500/50">
-      <div className="flex items-center gap-2.5 bg-brand-50 px-3.5 py-3 dark:bg-brand-500/10">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white">{icon}</span>
-        <span className="whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
-        <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
-      </div>
-      <div className="px-3 pb-3">{body}</div>
-    </div>
-  )
+  /** 탭: 내 담당 / 팀 전체 중 하나만 보여준다 (한 화면에 둘을 이어 붙이면 위아래로 오가야 해서). 내 담당 일정이 없으면 팀 전체로 시작 */
+  const [tab, setTab] = useState<'mine' | 'team'>(() => (me && total(mine) > 0 ? 'mine' : 'team'))
+  const tabs = [
+    ...(me ? [{ id: 'mine' as const, title: '내 담당', icon: <User size={15} />, x: mine }] : []),
+    { id: 'team' as const, title: '팀 전체', icon: <Users size={15} />, x: b },
+  ]
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={onClose}>
@@ -158,7 +153,27 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-1">
+        {/* 탭: 스크롤 영역 밖에 고정해서 어디를 보고 있어도 바로 전환할 수 있게 함 */}
+        <div role="tablist" className="mx-5 mt-3 flex rounded-full bg-slate-100 p-0.5 dark:bg-neutral-700/60">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+                tab === t.id ? 'bg-brand-500 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-neutral-300'
+              }`}
+            >
+              {t.icon}
+              {t.title}
+              <span className={`rounded-full px-1.5 text-xs font-bold tabular-nums ${tab === t.id ? 'bg-white/25' : 'bg-slate-200/80 text-slate-600 dark:bg-neutral-600 dark:text-neutral-100'}`}>{total(t.x)}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* key 로 탭마다 새로 그려서 스크롤이 맨 위에서 시작하게 함 */}
+        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-1">
           {waiting > 0 && (
             <button
               onClick={onOpenInvite}
@@ -168,17 +183,9 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               승인을 기다리는 가입 신청 {waiting}건
             </button>
           )}
-          {me &&
-            group(
-              '내 담당',
-              <User size={15} />,
-              mine,
-              total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine),
-            )}
-          {group(
-            '팀 전체',
-            <Users size={15} />,
-            b,
+          {tab === 'mine' &&
+            (total(mine) === 0 ? <p className="mt-3 rounded-xl bg-slate-50 px-3 py-6 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine))}
+          {tab === 'team' && (
             <>
               {sections(b)}
               {b.unassigned > 0 && (
@@ -186,9 +193,9 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
                   담당자가 없는 마감이 {b.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
                 </p>
               )}
-            </>,
+            </>
           )}
-          {empty && waiting === 0 && <p className="py-12 text-center text-sm text-slate-400">오늘은 챙길 일이 없어요. 좋은 하루 보내세요.</p>}
+          {tab === 'team' && empty && waiting === 0 && <p className="py-12 text-center text-sm text-slate-400">오늘은 챙길 일이 없어요. 좋은 하루 보내세요.</p>}
         </div>
 
         <div className="flex items-center gap-2 border-t border-line px-5 py-3 dark:border-neutral-600">
