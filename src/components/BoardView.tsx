@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { diffDays } from '../lib/dates'
@@ -72,6 +72,7 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
               }`}
             >
               <header className="flex items-center gap-1.5 px-2 pb-2.5 pt-1.5 text-[13px] text-slate-500 dark:text-neutral-400">
+                {status === 'done' && <CheckCircle2 size={14} className="text-brand-500" />}
                 <h3 className="font-medium">{STATUS_LABEL[status]}</h3>
                 <span className="text-slate-400 dark:text-slate-500">{list.length}</span>
               </header>
@@ -126,6 +127,7 @@ function Card({
   const hasCheck = useHasCheck()
   const label = labelOf(s.category)
   const idx = COLUMNS.indexOf(s.status)
+  const done = s.status === 'done'
   // 마감이 3일 이내이거나 지난 미완료 할 일은 D-day 배지로 표시
   const urgent = !s.is_completed && hasCheck(s) && diffDays(s.end_date, today) <= 3
   const date = `${s.start_date.slice(5).replace('-', '/')}${s.end_date > s.start_date ? `~${s.end_date.slice(5).replace('-', '/')}` : ''}${s.start_time ? ` ${timeLabel(s)}` : ''}`
@@ -136,13 +138,19 @@ function Card({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(s)}
-      className={`cursor-grab rounded-lg bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-neutral-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-neutral-700/60 ${
-        dragging ? 'opacity-40' : ''
-      }`}
+      className={`cursor-grab rounded-lg border-l-4 bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-neutral-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-neutral-700/60 ${
+        done ? 'border-brand-500' : 'border-transparent'
+      } ${dragging ? 'opacity-40' : ''}`}
     >
-      <p className="text-[15px] leading-snug text-slate-800 dark:text-neutral-100">{s.title}</p>
+      <p className={`text-[15px] leading-snug ${done ? 'text-slate-400 dark:text-neutral-500' : 'text-slate-800 dark:text-neutral-100'}`}>{s.title}</p>
 
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {done && (
+          <span className="inline-flex items-center gap-0.5 rounded-[4px] bg-brand-500 px-1.5 py-px text-xs font-semibold text-white">
+            <Check size={12} strokeWidth={3} />
+            완료
+          </span>
+        )}
         <span className={`rounded-[4px] border bg-white px-1.5 py-px text-xs dark:bg-transparent ${label.style.chip}`}>{label.name}</span>
       </div>
 

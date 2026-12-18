@@ -113,9 +113,16 @@ export function ScheduleCard({
       } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:border-neutral-600`}
     >
       <span className={`w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'self-stretch' : 'mt-1 h-8'}`} />
-      <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <span className={`text-[11px] font-semibold ${st.text}`}>{label.name}</span>
+          {/* 완료 표시는 흐리게 하지 않고 선명한 초록으로 */}
+          {s.is_completed && (
+            <span className="inline-flex items-center gap-0.5 rounded bg-brand-500 px-1 py-px text-[10px] font-bold text-white">
+              <Check size={10} strokeWidth={3.5} />
+              완료
+            </span>
+          )}
+          <span className={`text-[11px] font-semibold ${st.text} ${s.is_completed ? 'opacity-45' : ''}`}>{label.name}</span>
           {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (
             <span className="text-[11px] text-slate-400">
@@ -123,7 +130,7 @@ export function ScheduleCard({
             </span>
           )}
         </div>
-        <div className="truncate text-sm font-medium">{s.title}</div>
+        <div className={`truncate text-sm font-medium ${s.is_completed ? 'opacity-45' : ''}`}>{s.title}</div>
         {/* 좁은 주간 카드는 D-day·체크박스를 맨 아래 한 줄로 따로 둔다 (한 줄에 하나씩) */}
         {dense && check && (
           <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -133,7 +140,7 @@ export function ScheduleCard({
         )}
         {/* 담당자는 보드 카드처럼 맨 아래 오른쪽에, 여러 명이면 줄바꿈 */}
         {s.assignee_names.length > 0 && (
-          <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600">
+          <div className={`mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600 ${s.is_completed ? 'opacity-45' : ''}`}>
             {s.assignee_names.map((n) => (
               <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                 {n}
