@@ -48,7 +48,7 @@ function Main({ teamId }: { teamId: string | null }) {
   const [filter, setFilter] = useState<CatFilter>('all')
   const [hideDone, setHideDone] = useState(false)
   const [query, setQuery] = useState('')
-  const [boardAll, setBoardAll] = useState(false)
+  const [boardAll, setBoardAll] = useState(true)
   const [drawer, setDrawer] = useState(false)
   const [modal, setModal] = useState<ModalTarget | null>(null)
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
