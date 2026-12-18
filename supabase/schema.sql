@@ -19,6 +19,8 @@ create table if not exists public.team_members (
   color text,
   primary key (team_id, user_id)
 );
+-- 로그인(구글/카카오) 계정의 프로필 사진
+alter table public.team_members add column if not exists avatar_url text;
 
 -- 3. 일정 -------------------------------------------------------------
 create table if not exists public.schedules (
@@ -124,29 +126,90 @@ drop policy if exists labels_all on public.labels;
 create policy labels_all on public.labels for all
   using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
 
--- 팀 생성 / 초대코드로 참여 (RLS를 우회해야 하므로 security definer RPC로 제공)
-create or replace function public.create_team(team_name text, member_name text)
+-- 6. 가입 구조: 최초 가입자(팀장)가 팀을 만들고, 나머지는 초대코드로만 참여 -------------
+-- 로그인은 Supabase 소셜 로그인(구글·카카오)만 쓰고, 이름·사진은 그 계정 정보에서 서버가 직접 꺼낸다.
+-- (클라이언트가 이름/사진을 보내지 않으므로 위조할 수 없다.)
+drop function if exists public.create_team(text, text);
+drop function if exists public.join_team(text, text);
+
+create or replace function public.auth_profile()
+returns table (display_name text, avatar_url text)
+language sql security definer stable set search_path = public, auth as $$
+  select
+    coalesce(
+      nullif(u.raw_user_meta_data->>'full_name', ''),
+      nullif(u.raw_user_meta_data->>'name', ''),
+      nullif(u.raw_user_meta_data->>'nickname', ''),
+      nullif(u.raw_user_meta_data->>'preferred_username', ''),
+      nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
+      '이름 없음'
+    ),
+    coalesce(
+      nullif(u.raw_user_meta_data->>'avatar_url', ''),
+      nullif(u.raw_user_meta_data->>'picture', ''),
+      nullif(u.raw_user_meta_data->>'profile_image', '')
+    )
+  from auth.users u where u.id = auth.uid();
+$$;
+
+-- 아직 팀이 하나도 없는지(=지금 가입한 사람이 첫 가입자인지) 확인. 값은 true/false만 돌려준다.
+create or replace function public.team_exists()
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.teams);
+$$;
+
+-- 팀 생성: 시스템에 팀이 없을 때만 가능 → 최초 가입자가 팀장(owner)이 된다.
+create or replace function public.create_team(team_name text)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid;
+declare tid uuid; p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
+  perform pg_advisory_xact_lock(7001); -- 동시에 두 명이 첫 가입자가 되는 것을 막음
+  if exists (select 1 from public.teams) then
+    raise exception 'team already exists: an invite is required';
+  end if;
+  select * into p from public.auth_profile();
   insert into public.teams (name) values (team_name) returning id into tid;
-  insert into public.team_members (team_id, user_id, display_name, role)
-    values (tid, auth.uid(), member_name, 'owner');
+  insert into public.team_members (team_id, user_id, display_name, avatar_url, role)
+    values (tid, auth.uid(), p.display_name, p.avatar_url, 'owner');
   return tid;
 end $$;
 
-create or replace function public.join_team(code text, member_name text)
+-- 초대코드로 참여
+create or replace function public.join_team(code text)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid;
+declare tid uuid; p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   select id into tid from public.teams where invite_code = code;
   if tid is null then raise exception 'invalid invite code'; end if;
-  insert into public.team_members (team_id, user_id, display_name)
-    values (tid, auth.uid(), member_name)
-    on conflict (team_id, user_id) do update set display_name = excluded.display_name;
+  select * into p from public.auth_profile();
+  insert into public.team_members (team_id, user_id, display_name, avatar_url)
+    values (tid, auth.uid(), p.display_name, p.avatar_url)
+    on conflict (team_id, user_id) do update set display_name = excluded.display_name, avatar_url = excluded.avatar_url;
   return tid;
+end $$;
+
+-- 로그인할 때마다 호출: 구글/카카오에서 이름·사진이 바뀌었으면 팀원 정보도 갱신
+create or replace function public.sync_my_profile()
+returns void language plpgsql security definer set search_path = public as $$
+declare p record;
+begin
+  if auth.uid() is null then return; end if;
+  select * into p from public.auth_profile();
+  update public.team_members set display_name = p.display_name, avatar_url = p.avatar_url where user_id = auth.uid();
+end $$;
+
+-- 초대코드 새로 만들기 (팀장만). 이미 퍼진 코드를 못 쓰게 할 때 사용
+create or replace function public.reset_invite_code()
+returns text language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  update public.teams set invite_code = substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)
+    where id in (select team_id from public.team_members where user_id = auth.uid() and role = 'owner')
+    returning invite_code into c;
+  if c is null then raise exception 'only the owner can reset the invite code'; end if;
+  return c;
 end $$;
 
 -- 5. Realtime ---------------------------------------------------------
@@ -158,5 +221,9 @@ exception when duplicate_object then null;
 end $$;
 do $$ begin
   alter publication supabase_realtime add table public.labels;
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.team_members;
 exception when duplicate_object then null;
 end $$;

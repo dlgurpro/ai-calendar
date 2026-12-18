@@ -24,7 +24,10 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
       .select('team_id')
       .eq('user_id', uid)
       .limit(1)
-      .then(({ data }) => setTeamId(data?.[0]?.team_id ?? null))
+      .then(({ data }) => {
+        setTeamId(data?.[0]?.team_id ?? null)
+        if (data?.[0]) sb.rpc('sync_my_profile') // 구글·카카오에서 바뀐 이름·사진 반영
+      })
   }, [uid, sb])
 
   if (!ready) return null
@@ -35,18 +38,13 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
 
 const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-slate-800'
 const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-slate-700'
-const btn = 'w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50'
 
+/** 가입·로그인은 Supabase 소셜 로그인(구글·카카오)만 사용 */
 function Login() {
-  const [email, setEmail] = useState('')
-  const [pw, setPw] = useState('')
-  const [signup, setSignup] = useState(false)
   const [msg, setMsg] = useState('')
-  const go = async () => {
-    const sb = supabase!
-    const { error, data } = signup ? await sb.auth.signUp({ email, password: pw }) : await sb.auth.signInWithPassword({ email, password: pw })
+  const go = async (provider: 'google' | 'kakao') => {
+    const { error } = await supabase!.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } })
     if (error) setMsg(error.message)
-    else if (signup && !data.session) setMsg('확인 메일을 보냈어요. 인증 후 로그인해 주세요.')
   }
   return (
     <div className={card}>
@@ -57,42 +55,51 @@ function Login() {
         <h1 className="text-lg font-bold">팀 캘린더</h1>
       </div>
       <div className="space-y-2.5">
-        <input className={input} type="email" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <input className={input} type="password" placeholder="비밀번호" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
-        <button className={btn} onClick={go}>{signup ? '가입하기' : '로그인'}</button>
-        {msg && <p className="text-xs text-rose-500">{msg}</p>}
-        <button className="w-full text-xs text-slate-400" onClick={() => setSignup(!signup)}>
-          {signup ? '이미 계정이 있어요' : '처음이에요 (회원가입)'}
+        <button className="w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" onClick={() => go('google')}>
+          Google로 계속하기
         </button>
+        <button className="w-full rounded-xl bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191919] hover:brightness-95" onClick={() => go('kakao')}>
+          카카오로 계속하기
+        </button>
+        {msg && <p className="text-xs text-rose-500">{msg}</p>}
+        <p className="pt-1 text-center text-xs text-slate-400">팀장이 먼저 가입한 뒤, 팀원은 초대 코드로 참여합니다.</p>
       </div>
     </div>
   )
 }
 
+/** 첫 가입자(팀이 아직 없을 때)는 팀을 만들고 팀장이 되고, 그 외에는 초대 코드로만 참여 */
 function TeamSetup({ onDone }: { onDone: (id: string) => void }) {
-  const [name, setName] = useState('')
+  const [first, setFirst] = useState<boolean | null>(null)
   const [team, setTeam] = useState('')
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
+  useEffect(() => {
+    supabase!.rpc('team_exists').then(({ data }) => setFirst(data === false))
+  }, [])
   const run = async (fn: 'create_team' | 'join_team') => {
-    const args = fn === 'create_team' ? { team_name: team, member_name: name } : { code, member_name: name }
+    const args = fn === 'create_team' ? { team_name: team } : { code: code.trim() }
     const { data, error } = await supabase!.rpc(fn, args)
-    if (error) setMsg(error.message)
+    if (error) setMsg(fn === 'join_team' ? '초대 코드가 올바르지 않아요.' : error.message)
     else onDone(data as string)
   }
+  if (first === null) return null
   return (
     <div className={card}>
-      <h1 className="mb-4 text-lg font-bold">팀 설정</h1>
+      <h1 className="mb-1 text-lg font-bold">{first ? '팀 만들기' : '초대 코드 입력'}</h1>
+      <p className="mb-4 text-xs text-slate-400">{first ? '처음 가입한 분이 팀장이 되어 팀을 만듭니다.' : '팀장에게 받은 초대 코드로 참여하세요.'}</p>
       <div className="space-y-2.5">
-        <input className={input} placeholder="내 표시 이름" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="flex gap-2">
-          <input className={input} placeholder="새 팀 이름" value={team} onChange={(e) => setTeam(e.target.value)} />
-          <button className="shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!name || !team} onClick={() => run('create_team')}>생성</button>
-        </div>
-        <div className="flex gap-2">
-          <input className={input} placeholder="초대 코드" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button className="shrink-0 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900" disabled={!name || !code} onClick={() => run('join_team')}>참여</button>
-        </div>
+        {first ? (
+          <div className="flex gap-2">
+            <input className={input} placeholder="팀 이름" value={team} onChange={(e) => setTeam(e.target.value)} />
+            <button className="shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!team.trim()} onClick={() => run('create_team')}>생성</button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input className={input} placeholder="초대 코드" value={code} onChange={(e) => setCode(e.target.value)} />
+            <button className="shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!code.trim()} onClick={() => run('join_team')}>참여</button>
+          </div>
+        )}
         {msg && <p className="text-xs text-rose-500">{msg}</p>}
       </div>
     </div>
