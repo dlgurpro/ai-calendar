@@ -18,8 +18,8 @@ export function AssigneePrompt({ schedule, status, members, onConfirm, onClose }
   const submit = () => names.length > 0 && onConfirm(names)
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:max-w-sm sm:rounded-3xl">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-600 sm:max-w-sm sm:rounded-3xl">
         <div className="mb-1 flex items-start justify-between gap-3">
           <h2 className="text-base font-bold">담당자를 정해 주세요</h2>
           <button onClick={onClose} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">

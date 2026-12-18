@@ -12,10 +12,12 @@ interface Props {
   today: string
   /** 보내기: 바로 저장하지 않고 일정 상세 창을 띄워 확인·수정 후 등록하게 함 */
   onEdit: (d: NewSchedule) => void
+  /** 팀원 이름 목록: 문장에 나오면 담당자로 인식 */
+  members?: string[]
   className?: string
 }
 
-export function InputBar({ today, onEdit, className = '' }: Props) {
+export function InputBar({ today, onEdit, members = [], className = '' }: Props) {
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
   const recRef = useRef<any>(null)
@@ -25,7 +27,7 @@ export function InputBar({ today, onEdit, className = '' }: Props) {
   const baseRef = useRef('')
   const lastRef = useRef('')
   const { labels, labelOf } = useLabels()
-  const parsed = useMemo(() => (text.trim() ? parseInput(text, today, labels) : null), [text, today, labels])
+  const parsed = useMemo(() => (text.trim() ? parseInput(text, today, labels, members) : null), [text, today, labels, members])
 
   const stopMic = () => {
     wantRef.current = false

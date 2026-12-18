@@ -53,10 +53,10 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-500/40 dark:bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900 sm:max-w-md sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-600 sm:max-w-md sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
           <h2 className="text-base font-bold">{target.mode === 'edit' ? '일정 상세' : '새 일정'}</h2>

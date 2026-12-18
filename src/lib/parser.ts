@@ -69,7 +69,8 @@ function pad(n: number) {
 }
 
 /** 자연어 한 줄 → 일정 초안 (1차 정규식 파싱). 이후 Edge Function(AI)로 대체/보강 가능하도록 순수 함수로 유지 */
-export function parseInput(raw: string, today = todayStr(), labels: Label[] = DEFAULT_LABELS): ParsedInput {
+/** members: 팀원 이름 목록(선택). 문장에 팀원 이름이 나오면 담당자로 읽는다. 값만 받으므로 순수 함수를 유지 */
+export function parseInput(raw: string, today = todayStr(), labels: Label[] = DEFAULT_LABELS, members: string[] = []): ParsedInput {
   let text = ` ${raw.trim()} `
   const cut = (re: RegExp) => {
     text = text.replace(re, ' ')
@@ -265,6 +266,17 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
       for (const n of b[1].split(/\s*[,/·&、]\s*/)) {
         if (n && !NOT_NAME.test(n) && !ONLY_TITLE.test(n)) assignee_names.push(stripTitle(n))
       }
+    }
+  }
+
+  // 문장에 팀원 이름이 그대로 나오면 담당자로 ("이혁 임정민 두 사람" 처럼 구분자 없이 여럿 말해도 인식)
+  for (const m of members) {
+    if (m.length < 2 || assignee_names.includes(m)) continue
+    const re = new RegExp(`(?<![가-힣])${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:${TITLES})?님?(?:은|는|이|가|과|와|도|를|을|의|랑)?(?![가-힣])`)
+    const hit = text.match(re)
+    if (hit) {
+      assignee_names.push(m)
+      text = text.replace(hit[0], ' ')
     }
   }
 

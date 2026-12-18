@@ -21,8 +21,8 @@ export function InviteModal({ pending, owner, onApprove, onReject, onClose }: Pr
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-slate-900">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 dark:bg-black/70 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div onMouseDown={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-600">
         <div className="mb-1 flex items-start justify-between">
           <h2 className="text-base font-bold">팀원 초대·승인</h2>
           <button onClick={onClose} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">

@@ -99,6 +99,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     update(s.id, { is_completed: done })
   }
   const members = useMembers(teamId, items)
+  const memberNames = useMemo(() => members.map((m) => m.name), [members])
   const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
   const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
 
@@ -127,7 +128,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
   )
   const input = (cls = '') => (
-    <InputBar today={today} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
+    <InputBar today={today} members={memberNames} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
   )
 
   return (

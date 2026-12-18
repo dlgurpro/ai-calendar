@@ -28,6 +28,8 @@ const C: [string, E][] = [
  ['내일 회의 담당자는 정은, 채연', { cat: 'meeting', s: '2026-12-19', who: ['정은', '채연'], title: '회의' }],
  ['사업보고서 마감 박팀장 담당', { cat: 'deadline', who: ['박팀장'], title: '사업보고서 마감' }],
  ['내일 오후 2시 가정 방문 담당자는 미정', { who: [], t: '14:00' }],
+ ['내일 오후 3시부터 4시까지 가정 방문이야 이혁 임정민 두 사람이고', { cat: 'visit', t: '15:00', et: '16:00', who: ['이혁', '임정민'] }],
+ ['내일 정민지 건강검진', { who: [] }],
  ['내일 점심 약속', { s: '2026-12-19', t: '12:00' }],
  ['내일 저녁 식사 2시간', { s: '2026-12-19', t: '18:00', et: '20:00' }],
  ['내일 오후 3시 회의 1시간 반', { cat: 'meeting', s: '2026-12-19', t: '15:00', et: '16:30' }],
@@ -63,7 +65,7 @@ const C: [string, E][] = [
 ]
 let bad = 0
 for (const [inp, ex] of C) {
-  const d = parseInput(inp, '2026-12-18').draft
+  const d = parseInput(inp, '2026-12-18', undefined, ['이혁', '임정민', '정민', '신현주']).draft
   const got: E = { cat: d.category, s: d.start_date, e: d.end_date, t: d.start_time ?? undefined, et: d.end_time ?? undefined, allDay: d.is_all_day, who: d.assignee_names, title: d.title }
   const fails: string[] = []
   for (const k of Object.keys(ex) as (keyof E)[]) {
