@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { diffDays } from '../lib/dates'
@@ -126,7 +126,7 @@ function Card({
   const hasCheck = useHasCheck()
   const label = labelOf(s.category)
   const idx = COLUMNS.indexOf(s.status)
-  // 마감이 3일 이내이거나 지난 미완료 할 일은 우선순위가 높은 것으로 보고 빨간 화살표를 붙임 (Jira의 우선순위 아이콘 자리)
+  // 마감이 3일 이내이거나 지난 미완료 할 일은 D-day 배지로 표시
   const urgent = !s.is_completed && hasCheck(s) && diffDays(s.end_date, today) <= 3
   const date = `${s.start_date.slice(5).replace('-', '/')}${s.end_date > s.start_date ? `~${s.end_date.slice(5).replace('-', '/')}` : ''}${s.start_time ? ` ${timeLabel(s)}` : ''}`
 
@@ -160,10 +160,7 @@ function Card({
 
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {urgent && (
-            <>
-              <DdayBadge s={s} today={today} />
-              <ChevronUp size={18} strokeWidth={3} className="-mx-1 text-rose-500" aria-label="마감 임박" />
-            </>
+            <DdayBadge s={s} today={today} />
           )}
           {/* 터치 기기용 이동 버튼 (HTML5 드래그가 안 되는 환경 대비) */}
           <span className="flex md:hidden">
