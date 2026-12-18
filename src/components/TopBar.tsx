@@ -45,6 +45,12 @@ export function TopBar(p: Props) {
   const searching = p.query !== ''
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-700 md:px-4 xl:flex-nowrap [@media(max-height:480px)]:py-1.5">
+      {/* 폰(좁은 화면): 팀 이름을 맨 위 한 줄로 항상 표시. 640px 이상은 아래 로고 옆에 표시 */}
+      {p.teamName && (
+        <p title={p.teamName} className="-mb-1 w-full truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:hidden">
+          {p.teamName}
+        </p>
+      )}
       {/* 좌측 */}
       <div className="flex items-center gap-2">
         <div className="hidden h-8 w-8 place-items-center rounded-xl bg-brand-500 text-white sm:grid">
