@@ -119,7 +119,7 @@ export function InputBar({ today, onEdit, className = '' }: Props) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && submit()}
-          placeholder={listening ? '듣고 있어요…' : '예) 내일 오후 2시 박옥 가정방문'}
+          placeholder={listening ? '듣고 있어요…' : '예) 내일 오후 2시부터 몇 시까지 가정 방문'}
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
         />
         <button
