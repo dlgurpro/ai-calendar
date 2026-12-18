@@ -3,7 +3,9 @@ import { CalendarCheck2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 /** Supabase 모드 전용: 이메일·비밀번호 로그인 → (첫 가입자) 팀 만들기 / (그 외) 가입 신청 후 팀장 승인 대기 → teamId 전달 */
-export function AuthGate({ children }: { children: (teamId: string, signOut: () => void) => React.ReactNode }) {
+export function AuthGate({ children }: { children: (teamId: string, signOut: () => void, guest: boolean) => React.ReactNode }) {
+  /** '둘러보기'로 들어온 비로그인 방문자의 팀 id. 값이 있으면 읽기 전용으로 팀 화면을 보여준다 */
+  const [guestTeam, setGuestTeam] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [uid, setUid] = useState<string | null>(null)
   const [state, setState] = useState<'loading' | 'approved' | 'pending' | 'create'>('loading')
@@ -57,14 +59,24 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     return () => clearInterval(t)
   }, [state, check])
 
+  /** 둘러보기: 공개로 열어 둔 팀이 있으면 그 팀 id 를 받아 읽기 전용으로 들어간다. 없으면 안내 문구를 돌려준다 */
+  const browse = async (): Promise<string> => {
+    const { data, error: err } = await sb.rpc('public_team_id')
+    if (err) return err.message
+    if (!data) return '아직 둘러볼 수 있도록 공개된 팀이 없어요.'
+    setGuestTeam(data as string)
+    return ''
+  }
+
   if (!ready) return null
-  if (!uid) return <Login />
+  if (!uid && guestTeam) return <>{children(guestTeam, () => setGuestTeam(null), true)}</>
+  if (!uid) return <Login onBrowse={browse} />
   if (error) return <Notice title="문제가 생겼어요" body={error} />
   if (state === 'loading') return null
   if (state === 'create') return <TeamSetup onDone={(id) => (setTeamId(id), setState('approved'))} />
   if (state === 'pending')
     return <Notice title="승인을 기다리는 중이에요" body="가입 신청이 팀장에게 전달됐어요. 팀장이 승인하면 이 화면이 자동으로 넘어가요." action={['새로고침', check]} />
-  return <>{children(teamId!, () => sb.auth.signOut())}</>
+  return <>{children(teamId!, () => sb.auth.signOut(), false)}</>
 }
 
 /** 구글·카카오 로그인 버튼 표시 여부 (아직 준비 중이라 숨김) */
@@ -79,7 +91,7 @@ const KO_ERROR: Record<string, string> = {
   'Password should be at least 6 characters.': '비밀번호는 6자 이상이어야 해요.',
 }
 
-function Login() {
+function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
   const [signup, setSignup] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -132,6 +144,17 @@ function Login() {
           {signup ? '가입하기' : '로그인'}
         </button>
         {msg && <p className="text-xs text-rose-500">{msg}</p>}
+        <button
+          className="w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setMsg(await onBrowse())
+            setBusy(false)
+          }}
+        >
+          로그인 없이 둘러보기 (보기만 가능)
+        </button>
         <button className="w-full text-xs text-slate-400" onClick={() => (setSignup(!signup), setMsg(''))}>
           {signup ? '이미 계정이 있어요' : '처음이에요 (회원가입)'}
         </button>

@@ -23,6 +23,8 @@ function m(date: string, title: string, category: Category, o: Opt = {}): Schedu
     is_all_day: o.allDay ?? false,
     is_completed: status === 'done',
     status,
+    // 데모 모드에는 계정이 없어서 이름이 곧 id 다
+    assignee_ids: o.who ?? [],
     assignee_names: o.who ?? [],
     memo: o.memo ?? null,
   }

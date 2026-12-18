@@ -2,7 +2,10 @@ import { DEFAULT_LABELS, FALLBACK_LABEL_ID, type Category, type Label, type NewS
 import { addDays, fmt, parseDate, todayStr } from './dates'
 
 export interface ParsedInput {
+  /** 일정 초안. 담당자(assignee_ids)는 비어 있고, 입력에서 읽은 이름은 아래 assignee_names 로 따로 준다 (이름 → 계정 id 변환은 팀원 목록을 아는 호출한 쪽이 한다) */
   draft: NewSchedule
+  /** 입력 문장에서 읽은 담당자 이름 */
+  assignee_names: string[]
   /** 날짜를 입력에서 찾았는지 */
   hasDate: boolean
   hasTime: boolean
@@ -290,6 +293,7 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   return {
     hasDate,
     hasTime,
+    assignee_names,
     draft: {
       title,
       category,
@@ -300,7 +304,7 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
       is_all_day: isLeave && !time,
       is_completed: false,
       status: 'todo',
-      assignee_names,
+      assignee_ids: [],
       memo: null,
     },
   }

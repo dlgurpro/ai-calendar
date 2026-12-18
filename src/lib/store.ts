@@ -9,7 +9,8 @@ const LABEL_KEY = 'ai-calendar-labels-v1'
 function loadMock(): Schedule[] {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw) as Schedule[]
+    // 예전 데모 데이터에는 assignee_ids 가 없으므로 이름(데모에서는 이름이 곧 id)으로 채운다
+    if (raw) return (JSON.parse(raw) as Schedule[]).map((s) => ({ ...s, assignee_ids: s.assignee_ids ?? s.assignee_names ?? [] }))
   } catch {
     /* ignore */
   }
@@ -22,8 +23,16 @@ const fromRow = (r: any): Schedule => ({
   ...r,
   start_time: r.start_time ? String(r.start_time).slice(0, 5) : null,
   end_time: r.end_time ? String(r.end_time).slice(0, 5) : null,
-  assignee_names: r.assignee_names ?? [],
+  assignee_ids: r.assignee_ids ?? [],
+  assignee_names: [], // 화면용 이름은 팀원 목록으로 나중에 채운다 (App)
 })
+
+/** DB 에 보내기 전에 화면용 값(assignee_names)을 뺀다 */
+function toRow<T extends object>(o: T): Omit<T, 'assignee_names'> {
+  const { assignee_names: _omit, ...rest } = o as T & { assignee_names?: string[] }
+  void _omit
+  return rest
+}
 
 /** Mock 모드: localStorage 영속 / Supabase 모드: DB + Realtime */
 export function useSchedules(teamId: string | null) {
@@ -71,11 +80,11 @@ export function useSchedules(teamId: string | null) {
   const add = useCallback(
     async (d: NewSchedule) => {
       if (!supabase) {
-        setItems((cur) => [...cur, { ...d, id: crypto.randomUUID(), team_id: 'mock-team' }])
+        setItems((cur) => [...cur, { ...d, assignee_names: [], id: crypto.randomUUID(), team_id: 'mock-team' }])
         return
       }
       if (!teamId) return
-      const { data } = await supabase.from('schedules').insert({ ...d, team_id: teamId }).select().single()
+      const { data } = await supabase.from('schedules').insert({ ...toRow(d), team_id: teamId }).select().single()
       if (data) {
         const row = fromRow(data)
         setItems((cur) => (cur.some((s) => s.id === row.id) ? cur : [...cur, row]))
@@ -88,7 +97,7 @@ export function useSchedules(teamId: string | null) {
   const update = useCallback(async (id: string, patch: Partial<Schedule>) => {
     const prev = itemsRef.current.find((s) => s.id === id)
     if (!prev) return
-    const synced = syncStatus(prev, patch)
+    const synced = syncStatus(prev, toRow(patch) as Partial<Schedule>)
     setItems((cur) => cur.map((s) => (s.id === id ? { ...s, ...synced } : s)))
     if (supabase) {
       const { error } = await supabase.from('schedules').update(synced).eq('id', id)
@@ -122,8 +131,9 @@ function loadLabels(): Label[] {
 
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
 /** 팀 이름 (Supabase 모드). 데모 모드에서는 null */
-/** 로그인한 내 이름(팀원 목록에 보이는 이름). ready 는 확인이 끝났는지. 데모 모드는 이름 없이 바로 ready */
+/** 로그인한 내 계정 id 와 이름(팀원 목록에 보이는 이름). ready 는 확인이 끝났는지. 데모 모드·둘러보기는 없이 바로 ready */
 export function useMyName(teamId: string | null) {
+  const [id, setId] = useState<string | null>(null)
   const [name, setName] = useState<string | null>(null)
   const [ready, setReady] = useState(!supabase)
   useEffect(() => {
@@ -131,13 +141,14 @@ export function useMyName(teamId: string | null) {
     const sb = supabase
     sb.auth.getUser().then(async ({ data }) => {
       if (data.user) {
+        setId(data.user.id)
         const { data: row } = await sb.from('team_members').select('display_name').eq('team_id', teamId).eq('user_id', data.user.id).single()
         setName((row?.display_name as string | undefined) ?? null)
       }
       setReady(true)
     })
   }, [teamId])
-  return { name, ready }
+  return { id, name, ready }
 }
 
 export function useTeamName(teamId: string | null) {
@@ -201,15 +212,18 @@ export function usePending(teamId: string | null) {
 const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']
 
 /** 팀원 목록. Supabase 모드는 team_members(구글·카카오 이름·사진), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
-export function useMembers(teamId: string | null, items: Schedule[]): Member[] {
+export function useMembers(teamId: string | null, items: Schedule[], guest = false): Member[] {
   const [rows, setRows] = useState<Member[]>([])
   useEffect(() => {
     if (!supabase || !teamId) return
     const sb = supabase
     let alive = true
     const load = async () => {
-      const { data } = await sb.from('team_members').select('display_name,avatar_url').eq('team_id', teamId).eq('status', 'approved').order('display_name')
-      if (alive && data) setRows(data.map((r) => ({ name: r.display_name as string, avatar_url: (r.avatar_url as string | null) ?? null })))
+      // 둘러보기(로그인 없음)는 team_members 를 직접 못 읽으므로 공개 팀 전용 함수로 이름·사진만 받는다
+      const { data } = guest
+        ? await sb.rpc('public_team_members', { tid: teamId })
+        : await sb.from('team_members').select('user_id,display_name,avatar_url').eq('team_id', teamId).eq('status', 'approved').order('display_name')
+      if (alive && data) setRows((data as { user_id: string; display_name: string; avatar_url: string | null }[]).map((r) => ({ id: r.user_id, name: r.display_name, avatar_url: r.avatar_url ?? null })))
     }
     load()
     const ch = sb
@@ -220,11 +234,12 @@ export function useMembers(teamId: string | null, items: Schedule[]): Member[] {
       alive = false
       sb.removeChannel(ch)
     }
-  }, [teamId])
+  }, [teamId, guest])
   if (supabase) return rows
+  // 데모 모드: 계정이 없어서 이름이 곧 id
   const names = new Set(MOCK_MEMBERS)
-  for (const s of items) for (const n of s.assignee_names) names.add(n)
-  return [...names].map((name) => ({ name, avatar_url: null }))
+  for (const s of items) for (const n of s.assignee_ids) names.add(n)
+  return [...names].map((name) => ({ id: name, name, avatar_url: null }))
 }
 
 export function useLabelStore(teamId: string | null) {

@@ -26,7 +26,7 @@ import { useSwipe } from './lib/useSwipe'
 
 export default function App() {
   if (!supabase) return <Main teamId={null} />
-  return <AuthGate>{(teamId, signOut) => <Main teamId={teamId} onSignOut={signOut} />}</AuthGate>
+  return <AuthGate>{(teamId, signOut, guest) => <Main teamId={teamId} onSignOut={signOut} guest={guest} />}</AuthGate>
 }
 
 const blank = (date: string): NewSchedule => ({
@@ -39,18 +39,29 @@ const blank = (date: string): NewSchedule => ({
   is_all_day: false,
   is_completed: false,
   status: 'todo',
-  assignee_names: [],
+  assignee_ids: [],
   memo: null,
 })
 
-function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => void }) {
-  const { items, loaded, add, update, remove } = useSchedules(teamId)
+/** guest: 로그인 없이 '둘러보기'로 들어온 상태. 보기만 되고 추가·수정·삭제·상태 변경은 모두 막힌다 */
+function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onSignOut?: () => void; guest?: boolean }) {
+  const { items: rawItems, loaded, add, update, remove } = useSchedules(teamId)
+  const members = useMembers(teamId, rawItems, guest)
+  /** 담당자는 계정 id 로 저장하므로, 화면에 보일 이름은 팀원 목록에서 id 로 찾아 채운다 (이름을 바꿔도 따라 바뀐다) */
+  const items = useMemo(() => {
+    const byId = new Map(members.map((m) => [m.id, m.name]))
+    // 팀원 목록을 아직 못 불러왔을 때는 '…', 팀을 떠난 사람은 '(탈퇴한 팀원)'. 데모 모드는 이름이 곧 id
+    const nameOf = (id: string) => byId.get(id) ?? (supabase ? (members.length ? '(탈퇴한 팀원)' : '…') : id)
+    return rawItems.map((s) => ({ ...s, assignee_names: s.assignee_ids.map(nameOf) }))
+  }, [rawItems, members])
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
-  const { name: teamName, setName: setTeamName } = useTeamName(teamId)
+  // 둘러보기(비로그인)에는 실제 팀 이름 대신 '둘러보기팀'을 보여준다 (DB 도 비로그인에게 팀 이름을 열어 주지 않음)
+  const { name: realTeamName, setName: setTeamName } = useTeamName(guest ? null : teamId)
+  const teamName = guest ? '둘러보기팀' : realTeamName
   // 브라우저 탭 제목에 팀 이름을 붙이고, 승인할 가입 신청이 있으면 앞에 (건수)를 붙임
   const waiting = pending.canApprove ? pending.list.length : 0
   useEffect(() => {
@@ -121,21 +132,40 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     return m
   }, [items])
 
+  /** 짧게 뜨는 안내 (권한이 없어서 막았을 때) */
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(t)
+  }, [notice])
+  const GUEST_MSG = '둘러보기에서는 보기만 할 수 있어요. 로그인하면 수정할 수 있어요.'
+
+  /** 상태·담당자를 바꿀 수 있는가: 그 일정의 담당자이거나 팀장. 담당자가 아직 없는 일정은 누구나(담당자를 정하게 하는 흐름이 필요해서). 데모 모드는 계정이 없어 모두 가능 */
+  const canManage = (s: Schedule) => {
+    if (guest) return false
+    if (!supabase) return true
+    if (pending.owner || s.assignee_ids.length === 0) return true
+    return !!me.id && s.assignee_ids.includes(me.id)
+  }
+  const deny = (s: Schedule) =>
+    setNotice(guest ? GUEST_MSG : `‘${s.title}’의 상태는 담당자(${s.assignee_names.join(', ')})와 팀장만 바꿀 수 있어요.`)
+
   /** 보드 이동: 담당자가 없으면 '할 일'에서 다른 단계로 나갈 수 없고, 먼저 담당자를 정하게 함 */
   const [assignPrompt, setAssignPrompt] = useState<{ s: Schedule; status: Status } | null>(null)
   const move = (s: Schedule, status: Status) => {
-    if (status !== 'todo' && s.assignee_names.length === 0) return setAssignPrompt({ s, status })
+    if (!canManage(s)) return deny(s)
+    if (status !== 'todo' && s.assignee_ids.length === 0) return setAssignPrompt({ s, status })
     update(s.id, { status })
   }
   /** 완료 체크: 담당자가 없으면 완료할 수 없고 담당자부터 정하게 함 (체크 해제는 자유) */
   const toggle = (s: Schedule, done: boolean) => {
-    if (done && s.assignee_names.length === 0) return setAssignPrompt({ s, status: 'done' })
+    if (!canManage(s)) return deny(s)
+    if (done && s.assignee_ids.length === 0) return setAssignPrompt({ s, status: 'done' })
     update(s.id, { is_completed: done })
   }
-  const members = useMembers(teamId, items)
-  const memberNames = useMemo(() => members.map((m) => m.name), [members])
   const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
-  const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
+  const create = (d: string) => (guest ? setNotice(GUEST_MSG) : setModal({ mode: 'create', draft: blank(d) }))
 
   /** 주간 화면의 시작일: 끌어서 옮겼으면 그 날짜, 아니면 cursor 가 속한 주의 일요일 */
   const weekStart = freeStart ?? weekOf(cursor)[0]
@@ -177,9 +207,8 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const dayList = (sections: boolean) => (
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
   )
-  const input = (cls = '') => (
-    <InputBar today={today} members={memberNames} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
-  )
+  const input = (cls = '') =>
+    guest ? null : <InputBar today={today} members={members} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
 
   return (
     <LabelsProvider labels={labels}>
@@ -202,11 +231,12 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         dark={dark}
         onDark={() => setDark(!dark)}
         onDrawer={() => setDrawer(!drawer)}
-        onManageLabels={() => setLabelMgr(true)}
-        onInvite={teamId ? () => setInviteOpen(true) : undefined}
+        onManageLabels={() => (guest ? setNotice(GUEST_MSG) : setLabelMgr(true))}
+        onInvite={teamId && !guest ? () => setInviteOpen(true) : undefined}
         pendingCount={pending.canApprove ? pending.list.length : 0}
         onSignOut={onSignOut}
-        onProfile={teamId ? () => setProfileOpen(true) : undefined}
+        onProfile={teamId && !guest ? () => setProfileOpen(true) : undefined}
+        guest={guest}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -281,6 +311,8 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
           onDelete={remove}
           onManageLabels={() => setLabelMgr(true)}
           members={members}
+          readOnly={guest}
+          locked={modal.mode === 'edit' && !canManage(modal.schedule)}
         />
       )}
 
@@ -291,18 +323,24 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
           members={members}
           onClose={() => setAssignPrompt(null)}
           onConfirm={(names) => {
-            update(assignPrompt.s.id, { assignee_names: names, status: assignPrompt.status })
+            update(assignPrompt.s.id, { assignee_ids: names, status: assignPrompt.status })
             setAssignPrompt(null)
           }}
         />
       )}
 
-      {teamId && <JoinToast enabled={pending.canApprove} loaded={pending.loaded} list={pending.list} onOpen={() => setInviteOpen(true)} />}
+      {notice && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-3 z-[80] flex justify-center px-3">
+          <p className="max-w-md rounded-2xl bg-slate-800 px-4 py-2.5 text-center text-sm font-medium leading-snug text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">{notice}</p>
+        </div>
+      )}
+      {teamId && !guest && <JoinToast enabled={pending.canApprove} loaded={pending.loaded} list={pending.list} onOpen={() => setInviteOpen(true)} />}
       {briefOpen && (
         <BriefingModal
           items={items}
           today={today}
           me={me.name}
+          meId={me.id}
           waiting={waiting}
           auto={briefAuto}
           onAuto={setBriefAuto}

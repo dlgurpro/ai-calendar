@@ -8,14 +8,14 @@ interface Props {
   /** 옮기려던 단계 */
   status: Status
   members: Member[]
-  onConfirm: (names: string[]) => void
+  onConfirm: (ids: string[]) => void
   onClose: () => void
 }
 
 /** 담당자가 없는 카드를 '할 일'에서 다른 단계로 옮길 때 담당자를 먼저 정하게 하는 창 */
 export function AssigneePrompt({ schedule, status, members, onConfirm, onClose }: Props) {
-  const [names, setNames] = useState<string[]>([])
-  const submit = () => names.length > 0 && onConfirm(names)
+  const [ids, setIds] = useState<string[]>([])
+  const submit = () => ids.length > 0 && onConfirm(ids)
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
@@ -31,14 +31,14 @@ export function AssigneePrompt({ schedule, status, members, onConfirm, onClose }
         </p>
 
         <div className="mt-4">
-          <AssigneeSelect members={members} value={names} onChange={setNames} />
+          <AssigneeSelect members={members} value={ids} onChange={setIds} />
         </div>
 
         <div className="mt-5 flex gap-2">
           <button onClick={onClose} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
             취소
           </button>
-          <button onClick={submit} disabled={names.length === 0} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
+          <button onClick={submit} disabled={ids.length === 0} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
             지정하고 옮기기
           </button>
         </div>

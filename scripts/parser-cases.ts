@@ -65,15 +65,16 @@ const C: [string, E][] = [
 ]
 let bad = 0
 for (const [inp, ex] of C) {
-  const d = parseInput(inp, '2026-12-18', undefined, ['이혁', '임정민', '정민', '신현주']).draft
-  const got: E = { cat: d.category, s: d.start_date, e: d.end_date, t: d.start_time ?? undefined, et: d.end_time ?? undefined, allDay: d.is_all_day, who: d.assignee_names, title: d.title }
+  const r = parseInput(inp, '2026-12-18', undefined, ['이혁', '임정민', '정민', '신현주'])
+  const d = r.draft
+  const got: E = { cat: d.category, s: d.start_date, e: d.end_date, t: d.start_time ?? undefined, et: d.end_time ?? undefined, allDay: d.is_all_day, who: r.assignee_names, title: d.title }
   const fails: string[] = []
   for (const k of Object.keys(ex) as (keyof E)[]) {
     const a = JSON.stringify(got[k]); const b = JSON.stringify(ex[k])
     if (k === 'e' ? false : a !== b) fails.push(`${k}: 기대 ${b} / 실제 ${a}`)
     if (k === 'e' && got.e !== ex.e) fails.push(`e: 기대 ${ex.e} / 실제 ${got.e}`)
   }
-  if (fails.length) { bad++; console.log(`✗ ${inp}\n    ${fails.join('\n    ')}\n    (전체: ${d.category} ${d.start_date}~${d.end_date} ${d.start_time ?? ''}${d.end_time ? '~' + d.end_time : ''} 담당=${JSON.stringify(d.assignee_names)} 제목="${d.title}")`) }
+  if (fails.length) { bad++; console.log(`✗ ${inp}\n    ${fails.join('\n    ')}\n    (전체: ${d.category} ${d.start_date}~${d.end_date} ${d.start_time ?? ''}${d.end_time ? '~' + d.end_time : ''} 담당=${JSON.stringify(r.assignee_names)} 제목="${d.title}")`) }
 }
 console.log(`\n${C.length - bad}/${C.length} 통과`)
 if (bad) process.exit(1)

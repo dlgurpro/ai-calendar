@@ -10,7 +10,9 @@ interface Props {
   items: Schedule[]
   today: string
   /** 로그인한 사람 이름. 인사말에만 쓴다 (브리핑 내용은 담당자와 상관없이 팀 전체). 모르면 null */
+  /** 로그인한 내 이름(제목 인사말용)과 계정 id('내 담당' 판별용) */
   me: string | null
+  meId: string | null
   /** 승인할 가입 신청 건수 (팀장·관리자만 값이 있음) */
   waiting: number
   /** 하루에 한 번 자동으로 띄우는 기능이 켜져 있는가 */
@@ -29,12 +31,12 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
  *  · 닫기: 오늘은 다시 안 뜸 (내일 처음 열면 또 뜸)
  *  · 다시 보지 않기: 자동으로 뜨는 것을 끔. 상단 바의 브리핑 버튼으로는 언제든 열 수 있음
  */
-export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenSchedule, onOpenInvite, onClose }: Props) {
+export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, onOpenSchedule, onOpenInvite, onClose }: Props) {
   const { labelOf, kindOf } = useLabels()
   /** 팀: 담당자 구분 없이 전체 (내 것도 포함) */
   const b = useMemo(() => buildBriefing(items, today, kindOf), [items, today, kindOf])
   /** 내 담당: 담당자에 내 이름이 있는 일정만 (위쪽에 먼저 보여줌) */
-  const mine = useMemo(() => buildBriefing(items.filter((s) => !!me && s.assignee_names.includes(me)), today, kindOf), [items, today, kindOf, me])
+  const mine = useMemo(() => buildBriefing(items.filter((s) => !!meId && s.assignee_ids.includes(meId)), today, kindOf), [items, today, kindOf, meId])
   const total = (x: Briefing) => x.overdue.length + x.soon.length + x.inProgress.length + x.today.length + x.absent.length
   const d = parseDate(today)
   const dateText = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`
@@ -124,9 +126,9 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
   )
 
   /** 탭: 내 담당 / 팀 전체 중 하나만 보여준다 (한 화면에 둘을 이어 붙이면 위아래로 오가야 해서). 내 담당 일정이 없으면 팀 전체로 시작 */
-  const [tab, setTab] = useState<'mine' | 'team'>(() => (me && total(mine) > 0 ? 'mine' : 'team'))
+  const [tab, setTab] = useState<'mine' | 'team'>(() => (meId && total(mine) > 0 ? 'mine' : 'team'))
   const tabs = [
-    ...(me ? [{ id: 'mine' as const, title: '내 담당', icon: <User size={15} />, x: mine }] : []),
+    ...(meId ? [{ id: 'mine' as const, title: '내 담당', icon: <User size={15} />, x: mine }] : []),
     { id: 'team' as const, title: '팀 전체', icon: <Users size={15} />, x: b },
   ]
 

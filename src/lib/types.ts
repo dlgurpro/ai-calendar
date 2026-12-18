@@ -14,15 +14,18 @@ export interface Schedule {
   is_all_day: boolean
   is_completed: boolean
   status: Status
+  /** 담당자의 계정 id(team_members.user_id) 목록. 저장되는 값이며 권한 판단에도 이 값을 쓴다 */
+  assignee_ids: string[]
+  /** 담당자 이름. 화면에 보여주려고 팀원 목록에서 id 로 찾아 채우는 값이라 DB 에는 없고 직접 고치지 않는다 */
   assignee_names: string[]
   memo: string | null
 }
 
-export type NewSchedule = Omit<Schedule, 'id' | 'team_id'>
+export type NewSchedule = Omit<Schedule, 'id' | 'team_id' | 'assignee_names'>
 
 /** 라벨(업무 종류) 색상표. Tailwind가 클래스를 찾을 수 있도록 문자열을 전부 풀어서 적어야 합니다. */
 /** 팀원(로그인 계정의 이름·사진). 담당자는 이 목록에서 고른다 */
-export interface Member { name: string; avatar_url: string | null }
+export interface Member { id: string; name: string; avatar_url: string | null }
 
 export interface ColorStyle { name: string; bar: string; dot: string; text: string; soft: string; ring: string; swatch: string; chip: string }
 export const COLORS = {

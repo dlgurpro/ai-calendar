@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mic, MicOff, Send } from 'lucide-react'
-import type { NewSchedule } from '../lib/types'
+import type { Member, NewSchedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { parseInput } from '../lib/parser'
 import { koDate } from '../lib/dates'
@@ -12,8 +12,8 @@ interface Props {
   today: string
   /** 보내기: 바로 저장하지 않고 일정 상세 창을 띄워 확인·수정 후 등록하게 함 */
   onEdit: (d: NewSchedule) => void
-  /** 팀원 이름 목록: 문장에 나오면 담당자로 인식 */
-  members?: string[]
+  /** 팀원 목록: 문장에 이름이 나오면 그 팀원을 담당자(계정 id)로 지정 */
+  members?: Member[]
   className?: string
 }
 
@@ -27,7 +27,8 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
   const baseRef = useRef('')
   const lastRef = useRef('')
   const { labels, labelOf } = useLabels()
-  const parsed = useMemo(() => (text.trim() ? parseInput(text, today, labels, members) : null), [text, today, labels, members])
+  const names = useMemo(() => members.map((m) => m.name), [members])
+  const parsed = useMemo(() => (text.trim() ? parseInput(text, today, labels, names) : null), [text, today, labels, names])
 
   const stopMic = () => {
     wantRef.current = false
@@ -92,7 +93,9 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
     if (!parsed) return
     stopMic() // 전송하면 마이크도 같이 끔 (stop 후 늦게 도착하는 인식 결과가 입력창에 다시 들어오지 않게 abort)
     recRef.current?.abort?.()
-    onEdit(parsed.draft)
+    // 읽어 낸 이름을 팀원 id 로 바꾼다 (팀원 목록에 없는 이름은 담당자로 지정할 수 없어 뺀다)
+    const ids = parsed.assignee_names.flatMap((n) => members.find((m) => m.name === n)?.id ?? [])
+    onEdit({ ...parsed.draft, assignee_ids: [...new Set(ids)] })
     setText('')
     baseRef.current = ''
     lastRef.current = ''

@@ -35,7 +35,7 @@ export function buildBriefing(items: Schedule[], today: string, kindOf: (categor
   // 진행 중: 위 구역(지연·오늘 일정·이번 주 마감·부재)에 이미 나온 일정은 빼서 한 일정이 두 번 세어지지 않게 한다
   const listed = new Set([...overdue, ...todayList, ...soon, ...absent].map((s) => s.id))
   const inProgress = items.filter((s) => s.status === 'in_progress' && !listed.has(s.id)).sort(byEnd)
-  const unassigned = open.filter((s) => s.assignee_names.length === 0 && diffDays(s.end_date, today) <= 7).length
+  const unassigned = open.filter((s) => s.assignee_ids.length === 0 && diffDays(s.end_date, today) <= 7).length
 
   return { overdue, soon, inProgress, today: todayList, absent, unassigned }
 }

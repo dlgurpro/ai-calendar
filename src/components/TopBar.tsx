@@ -27,6 +27,8 @@ interface Props {
   /** 팀장에게만: 승인 대기 중인 가입 신청 수 */
   pendingCount?: number
   onSignOut?: () => void
+  /** 둘러보기(비로그인) 중: 로그아웃 대신 '로그인 화면으로' 버튼으로 보여줌 */
+  guest?: boolean
   /** 팀 이름 (Supabase 모드). 큰 화면에서 로고 옆에 보여줌 */
   teamName?: string | null
   /** 오늘의 브리핑 열기 */
@@ -146,7 +148,7 @@ export function TopBar(p: Props) {
           </button>
         )}
         {p.onSignOut && (
-          <button onClick={p.onSignOut} aria-label="로그아웃" data-tip="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          <button onClick={p.onSignOut} aria-label={p.guest ? '로그인 화면으로' : '로그아웃'} data-tip={p.guest ? '로그인 화면으로' : '로그아웃'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <LogOut size={14} />
           </button>
         )}

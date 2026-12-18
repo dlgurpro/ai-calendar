@@ -7,7 +7,7 @@ const kindOf = (c: string) => kinds[c] ?? 'normal'
 let n = 0
 const s = (title: string, category: string, start: string, o: Partial<Schedule> = {}): Schedule => ({
   id: `t${++n}`, team_id: 'x', title, category, start_date: start, end_date: o.end_date ?? start, start_time: null, end_time: null,
-  is_all_day: false, is_completed: false, status: 'todo', assignee_names: [], memo: null, ...o,
+  is_all_day: false, is_completed: false, status: 'todo', assignee_names: [], assignee_ids: o.assignee_names ?? [], memo: null, ...o,
 })
 
 const items: Schedule[] = [

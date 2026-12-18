@@ -15,6 +15,10 @@ interface Props {
   onDelete: (id: string) => void
   onManageLabels: () => void
   members: Member[]
+  /** 읽기 전용(둘러보기): 모든 칸을 잠그고 저장·삭제 버튼을 없앤다 */
+  readOnly?: boolean
+  /** 상태·담당자 잠금: 이 일정의 담당자도 팀장도 아니라서 상태와 담당자는 바꿀 수 없다 (나머지 칸은 수정 가능) */
+  locked?: boolean
 }
 
 /** 입력이 빠졌을 때 칸 테두리 */
@@ -23,11 +27,11 @@ const bd = '!border-rose-400 ring-2 ring-rose-200 dark:ring-rose-500/30'
 const inputCls =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600 dark:bg-neutral-700'
 
-export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members }: Props) {
+export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members, readOnly = false, locked = false }: Props) {
   const { labels } = useLabels()
   const base: NewSchedule = target.mode === 'edit' ? target.schedule : target.draft
   const [f, setF] = useState<NewSchedule>({ ...base })
-  const [assignees, setAssignees] = useState<string[]>(base.assignee_names)
+  const [assignees, setAssignees] = useState<string[]>(base.assignee_ids)
   /** '할 일' 밖의 상태(진행 중·완료)는 담당자가 있어야 함. 없으면 담당자 칸을 강조 */
   const [needWho, setNeedWho] = useState(false)
   const [whoSignal, setWhoSignal] = useState(0)
@@ -69,7 +73,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
       end_date: f.end_date < f.start_date ? f.start_date : f.end_date,
       start_time: f.start_time || null,
       end_time: f.end_time || null,
-      assignee_names: assignees,
+      assignee_ids: assignees,
       memo: f.memo?.trim() || null,
     }
     if (target.mode === 'edit') onUpdate(target.schedule.id, out)
@@ -84,14 +88,14 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
         className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600 sm:max-w-md sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
-          <h2 className="text-base font-bold">{target.mode === 'edit' ? '일정 상세' : '새 일정'}</h2>
+          <h2 className="text-base font-bold">{target.mode === 'edit' ? (readOnly ? '일정 상세 (읽기 전용)' : '일정 상세') : '새 일정'}</h2>
           <button onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800">
             <X size={18} />
           </button>
         </div>
 
         {/* 입력 영역만 스크롤, 제목과 하단 버튼은 고정 */}
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-2">
+        <fieldset disabled={readOnly} className="m-0 min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto border-0 px-5 pb-2">
           <input autoFocus className={`${inputCls} text-base font-semibold`} placeholder="제목" value={f.title} onChange={(e) => set('title', e.target.value)} />
 
           <div className="flex flex-wrap gap-1.5">
@@ -150,6 +154,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
           <p className="mb-1 text-xs text-slate-400">담당자</p>
           <AssigneeSelect
             members={members}
+            disabled={locked}
             value={assignees}
             invalid={needWho}
             openSignal={whoSignal}
@@ -168,21 +173,23 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
                 <button
                   key={s}
+                  disabled={locked}
                   onClick={() => {
                     if (s !== 'todo' && !hasWho()) return askWho()
                     setF((p) => ({ ...p, status: s, is_completed: s === 'done' }))
                   }}
-                  className={`flex-1 rounded-lg py-2 text-xs font-semibold ${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'}`}
+                  className={`flex-1 rounded-lg py-2 text-xs font-semibold disabled:cursor-not-allowed ${locked && f.status !== s ? 'opacity-50 ' : ''}${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'}`}
                 >
                   {STATUS_LABEL[s]}
                 </button>
               ))}
             </div>
+            {locked && !readOnly && <p className="mt-1.5 text-xs text-slate-400">이 일정의 담당자와 팀장만 상태와 담당자를 바꿀 수 있어요.</p>}
           </div>
-        </div>
+        </fieldset>
 
         <div className="flex gap-2 border-t border-line px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-neutral-700">
-          {target.mode === 'edit' && (
+          {target.mode === 'edit' && !readOnly && (
             <button
               onClick={() => {
                 if (confirm('이 일정을 삭제할까요?')) {
@@ -195,12 +202,14 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               <Trash2 size={15} /> 삭제
             </button>
           )}
-          <button onClick={onClose} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
-            취소
+          <button onClick={onClose} className={`rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300 ${readOnly ? 'flex-1' : ''}`}>
+            {readOnly ? '닫기' : '취소'}
           </button>
-          <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
-            {target.mode === 'edit' ? '저장' : '등록'}
-          </button>
+          {!readOnly && (
+            <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">
+              {target.mode === 'edit' ? '저장' : '등록'}
+            </button>
+          )}
         </div>
       </div>
     </div>
