@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Trash2, X } from 'lucide-react'
 import { Settings2 } from 'lucide-react'
-import { STATUS_LABEL, type NewSchedule, type Schedule, type Status } from '../lib/types'
+import { STATUS_LABEL, type Member, type NewSchedule, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
+import { AssigneeSelect } from './AssigneeSelect'
 
 export type ModalTarget = { mode: 'edit'; schedule: Schedule } | { mode: 'create'; draft: NewSchedule }
 
@@ -13,23 +14,24 @@ interface Props {
   onUpdate: (id: string, patch: Partial<Schedule>) => void
   onDelete: (id: string) => void
   onManageLabels: () => void
+  members: Member[]
 }
 
 const inputCls =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-800'
 
-export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels }: Props) {
+export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members }: Props) {
   const { labels } = useLabels()
   const base: NewSchedule = target.mode === 'edit' ? target.schedule : target.draft
   const [f, setF] = useState<NewSchedule>({ ...base })
-  const [assignees, setAssignees] = useState(base.assignee_names.join(', '))
+  const [assignees, setAssignees] = useState<string[]>(base.assignee_names)
   /** '할 일' 밖의 상태(진행 중·완료)는 담당자가 있어야 함. 없으면 담당자 칸을 강조 */
   const [needWho, setNeedWho] = useState(false)
-  const whoRef = useRef<HTMLInputElement>(null)
-  const hasWho = () => assignees.split(/[,，]/).some((x) => x.trim())
+  const [whoSignal, setWhoSignal] = useState(0)
+  const hasWho = () => assignees.length > 0
   const askWho = () => {
     setNeedWho(true)
-    whoRef.current?.focus()
+    setWhoSignal((n) => n + 1)
   }
   const set = <K extends keyof NewSchedule>(k: K, v: NewSchedule[K]) => setF((p) => ({ ...p, [k]: v }))
 
@@ -42,7 +44,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
       end_date: f.end_date < f.start_date ? f.start_date : f.end_date,
       start_time: f.is_all_day && !f.start_time ? null : f.start_time || null,
       end_time: f.end_time || null,
-      assignee_names: assignees.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+      assignee_names: assignees,
       memo: f.memo?.trim() || null,
     }
     if (target.mode === 'edit') onUpdate(target.schedule.id, out)
@@ -117,17 +119,17 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
             종일 (달력에 막대로 표시)
           </label>
 
-          <input
-            ref={whoRef}
-            className={`${inputCls} ${needWho ? '!border-rose-400 ring-2 ring-rose-100 dark:ring-rose-500/20' : ''}`}
-            placeholder="담당자 (쉼표로 구분: 정민, 신현주)"
+          <AssigneeSelect
+            members={members}
             value={assignees}
-            onChange={(e) => {
-              setAssignees(e.target.value)
-              if (e.target.value.trim()) setNeedWho(false)
+            invalid={needWho}
+            openSignal={whoSignal}
+            onChange={(v) => {
+              setAssignees(v)
+              if (v.length > 0) setNeedWho(false)
             }}
           />
-          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">진행 중·완료로 바꾸려면 담당자를 먼저 입력해 주세요.</p>}
+          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">진행 중·완료로 바꾸려면 담당자를 먼저 선택해 주세요.</p>}
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
           <div>

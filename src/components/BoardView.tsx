@@ -30,15 +30,15 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <p className="hidden text-xs text-slate-400 md:block">카드를 끌어서 놓으면 상태가 바뀌고, 완료로 옮기면 달력에서도 완료 처리됩니다.</p>
         <label className="ml-auto flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-xs font-medium text-slate-500">
-          <span>할 일 외 종류도 보기</span>
+          <span>할 일만 보기</span>
           <button
             type="button"
             role="switch"
-            aria-checked={showAll}
+            aria-checked={!showAll}
             onClick={() => onShowAll(!showAll)}
-            className={`relative h-5 w-9 rounded-full transition ${showAll ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+            className={`relative h-5 w-9 rounded-full transition ${!showAll ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-600'}`}
           >
-            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${showAll ? 'left-[18px]' : 'left-0.5'}`} />
+            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${!showAll ? 'left-[18px]' : 'left-0.5'}`} />
           </button>
         </label>
       </div>

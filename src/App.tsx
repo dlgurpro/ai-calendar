@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { useLabelStore, useSchedules } from './lib/store'
+import { useLabelStore, useMembers, useSchedules } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
@@ -95,12 +95,7 @@ function Main({ teamId }: { teamId: string | null }) {
     if (done && s.assignee_names.length === 0) return setAssignPrompt({ s, status: 'done' })
     update(s.id, { is_completed: done })
   }
-  /** 팀에서 이미 쓴 담당자 이름, 많이 쓴 순 */
-  const assigneeSuggestions = useMemo(() => {
-    const n: Record<string, number> = {}
-    for (const s of items) for (const a of s.assignee_names) n[a] = (n[a] ?? 0) + 1
-    return Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 10)
-  }, [items])
+  const members = useMembers(teamId, items)
   const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
   const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
 
@@ -221,6 +216,7 @@ function Main({ teamId }: { teamId: string | null }) {
           onUpdate={update}
           onDelete={remove}
           onManageLabels={() => setLabelMgr(true)}
+          members={members}
         />
       )}
 
@@ -228,7 +224,7 @@ function Main({ teamId }: { teamId: string | null }) {
         <AssigneePrompt
           schedule={assignPrompt.s}
           status={assignPrompt.status}
-          suggestions={assigneeSuggestions}
+          members={members}
           onClose={() => setAssignPrompt(null)}
           onConfirm={(names) => {
             update(assignPrompt.s.id, { assignee_names: names, status: assignPrompt.status })

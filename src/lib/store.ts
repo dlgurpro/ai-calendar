@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { MOCK_SCHEDULES } from './mock'
-import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, type Label, type NewSchedule, type Schedule } from './types'
+import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, type Label, type Member, type NewSchedule, type Schedule } from './types'
 
 const KEY = 'ai-calendar-mock-v3'
 const LABEL_KEY = 'ai-calendar-labels-v1'
@@ -115,6 +115,35 @@ function loadLabels(): Label[] {
 }
 
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
+const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']
+
+/** 팀원 목록. Supabase 모드는 team_members(구글·카카오 이름·사진), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
+export function useMembers(teamId: string | null, items: Schedule[]): Member[] {
+  const [rows, setRows] = useState<Member[]>([])
+  useEffect(() => {
+    if (!supabase || !teamId) return
+    const sb = supabase
+    let alive = true
+    const load = async () => {
+      const { data } = await sb.from('team_members').select('display_name,avatar_url').eq('team_id', teamId).order('display_name')
+      if (alive && data) setRows(data.map((r) => ({ name: r.display_name as string, avatar_url: (r.avatar_url as string | null) ?? null })))
+    }
+    load()
+    const ch = sb
+      .channel(`members:${teamId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members', filter: `team_id=eq.${teamId}` }, load)
+      .subscribe()
+    return () => {
+      alive = false
+      sb.removeChannel(ch)
+    }
+  }, [teamId])
+  if (supabase) return rows
+  const names = new Set(MOCK_MEMBERS)
+  for (const s of items) for (const n of s.assignee_names) names.add(n)
+  return [...names].map((name) => ({ name, avatar_url: null }))
+}
+
 export function useLabelStore(teamId: string | null) {
   const [labels, setLabels] = useState<Label[]>(() => (supabase ? DEFAULT_LABELS : loadLabels()))
 
