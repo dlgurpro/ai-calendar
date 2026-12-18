@@ -78,7 +78,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-500/40 dark:bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
         className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600 sm:max-w-md sm:rounded-3xl"

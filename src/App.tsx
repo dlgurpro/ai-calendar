@@ -306,10 +306,8 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
           waiting={waiting}
           auto={briefAuto}
           onAuto={setBriefAuto}
-          onOpenSchedule={(s) => {
-            setBriefOpen(false)
-            open(s)
-          }}
+          // 브리핑은 그대로 두고 일정 상세를 그 위에 띄운다 (저장·닫기 후 브리핑으로 돌아와 이어서 볼 수 있게)
+          onOpenSchedule={open}
           onOpenInvite={() => {
             setBriefOpen(false)
             setInviteOpen(true)
