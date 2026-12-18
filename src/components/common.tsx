@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
-import type { Schedule } from '../lib/types'
+import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { ddayInfo, hhmm } from '../lib/dates'
 
@@ -53,6 +53,28 @@ export function CheckBox({
 }
 
 /** 체크박스를 보여줄 일정: 유형이 '할 일'인 라벨 */
+/** 상태 한 글자 표시(할·진·완). 할 일 종류이거나 이미 진행·완료인 일정에만 보여준다 */
+export function useShowStatus() {
+  const hasCheck = useHasCheck()
+  return (s: Schedule) => hasCheck(s) || s.status !== 'todo'
+}
+
+const STATUS_CHIP: Record<Status, { t: string; cls: string }> = {
+  todo: { t: '할', cls: 'bg-slate-200 text-slate-600 dark:bg-neutral-600 dark:text-neutral-200' },
+  in_progress: { t: '진', cls: 'bg-blue-500 text-white' },
+  done: { t: '완', cls: 'bg-brand-500 text-white' },
+}
+
+/** 월간·주간용 작은 상태 글자. 막대 위에서도 보이도록 색을 채워서 그린다 */
+export function StatusChip({ s, className = '' }: { s: Schedule; className?: string }) {
+  const c = STATUS_CHIP[s.status]
+  return (
+    <span title={STATUS_LABEL[s.status]} aria-label={STATUS_LABEL[s.status]} className={`inline-block shrink-0 rounded-[3px] px-[3px] text-[9.5px] font-bold leading-[14px] ${c.cls} ${className}`}>
+      {c.t}
+    </span>
+  )
+}
+
 export function useHasCheck() {
   const { kindOf } = useLabels()
   return (s: Schedule) => kindOf(s.category) === 'task'
@@ -104,6 +126,7 @@ export function ScheduleCard({
   const label = labelOf(s.category)
   const st = label.style
   const badge = <DdayBadge s={s} today={today} />
+  const showStatus = useShowStatus()
   const check = hasCheck(s) ? <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} className="mt-0.5 !h-4 !w-4" /> : null
   return (
     <div
@@ -115,13 +138,8 @@ export function ScheduleCard({
       <span className={`w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'self-stretch' : 'mt-1 h-8'}`} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
-          {/* 완료 표시는 흐리게 하지 않고 선명한 초록으로 */}
-          {s.is_completed && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-brand-500 px-1 py-px text-[10px] font-bold text-white">
-              <Check size={10} strokeWidth={3.5} />
-              완료
-            </span>
-          )}
+          {/* 상태(할·진·완)는 흐리게 하지 않고 선명하게 */}
+          {showStatus(s) && <StatusChip s={s} />}
           <span className={`text-[11px] font-semibold ${st.text} ${s.is_completed ? 'opacity-45' : ''}`}>{label.name}</span>
           {s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (

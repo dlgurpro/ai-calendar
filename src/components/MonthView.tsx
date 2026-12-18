@@ -1,5 +1,6 @@
 import { isBar, type Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
+import { StatusChip, useShowStatus } from './common'
 import { useEffect, useRef, useState } from 'react'
 import { DOW, ampm, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
 
@@ -75,6 +76,7 @@ function WeekRow({
   onOpen,
 }: Omit<Props, 'cursor'> & { week: string[]; curMonth: string }) {
   const { labelOf } = useLabels()
+  const showStatus = useShowStatus()
   const rowRef = useRef<HTMLDivElement>(null)
   const [rowH, setRowH] = useState(0)
   useEffect(() => {
@@ -190,8 +192,8 @@ function WeekRow({
               labelOf(s.category).style.bar
             } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'} ${s.is_completed ? 'opacity-45' : ''}`}
           >
+            {showStatus(s) && <StatusChip s={s} className="!bg-white/90 !text-slate-700" />}
             <span className="truncate">
-              {s.is_completed && <span className="mr-0.5" aria-label="완료">✓</span>}
               {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}</span>}
               {s.title}
             </span>
@@ -222,13 +224,11 @@ function WeekRow({
                   onOpen(s)
                 }}
                 title={tip(s)}
-                className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-700/50 ${
-                  s.is_completed ? 'opacity-45' : ''
-                }`}
+                className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-700/50`}
               >
-                <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot}`} />
-                <span className="truncate">
-                  {s.is_completed && <span className="mr-0.5" aria-label="완료">✓</span>}
+                <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot} ${s.is_completed ? 'opacity-45' : ''}`} />
+                {showStatus(s) && <StatusChip s={s} />}
+                <span className={`truncate ${s.is_completed ? 'opacity-45' : ''}`}>
                   {s.title}
                 </span>
                 {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{ampm(s.start_time)}</span>}

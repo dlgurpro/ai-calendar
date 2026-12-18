@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { diffDays } from '../lib/dates'
@@ -147,7 +147,6 @@ function Card({
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {done && (
           <span className="inline-flex items-center gap-0.5 rounded-[4px] bg-brand-500 px-1.5 py-px text-xs font-semibold text-white">
-            <Check size={12} strokeWidth={3} />
             완료
           </span>
         )}
