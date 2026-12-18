@@ -135,9 +135,9 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
           {section('지연된 마감', b.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
           {section('오늘 마감', b.dueToday, (s) => row(s, s.start_time ? timeLabel(s) : '오늘까지'), 'bg-orange-500')}
           {section('오늘 일정', b.today, (s) => row(s, s.end_date > s.start_date ? when(s) : '', timeBadge(s)), 'bg-brand-500')}
-          {section('이번 주 마감', b.soon, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-amber-400')}
           {section('진행 중인 업무', b.inProgress, (s) => row(s, `${md(s.end_date)}까지`), 'bg-blue-500')}
           {section('오늘 부재', b.absent, (s) => row(s, when(s)), 'bg-sky-400')}
+          {section('이번 주 마감', b.soon, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-amber-400')}
           {b.unassigned > 0 && (
             <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
               담당자가 없는 마감이 {b.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
