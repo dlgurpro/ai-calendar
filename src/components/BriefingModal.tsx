@@ -134,25 +134,28 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
         <button
           onClick={toggle}
           aria-expanded={open}
-          className={`flex w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors ${
-            open ? 'bg-brand-50 hover:bg-brand-100/70 dark:bg-brand-500/10 dark:hover:bg-brand-500/15' : 'bg-white hover:bg-slate-50 dark:bg-neutral-800 dark:hover:bg-neutral-700/50'
+          className={`block w-full px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${
+            open ? 'bg-brand-50 hover:bg-[#E0F5EA] dark:bg-brand-500/10 dark:hover:bg-brand-500/15' : 'bg-white hover:bg-slate-50 dark:bg-neutral-800 dark:hover:bg-neutral-700/50'
           }`}
         >
-          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${open ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>{icon}</span>
-          <span className="shrink-0 whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
-          <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="shrink-0 whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
-          {!open && (
-            <span className="ml-1 flex min-w-0 flex-wrap items-center gap-1">
+          <span className="flex items-center gap-2.5">
+            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${open ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>{icon}</span>
+            <span className="whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
+            <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
+            <span className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-slate-500 dark:text-neutral-300">
+              {open ? '접기' : '펼치기'}
+              <ChevronDown size={18} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            </span>
+          </span>
+          {/* 접었을 때만, 제목 아래 한 줄로 항목별 건수 요약 */}
+          {!open && total(x) > 0 && (
+            <span className="mt-2 flex flex-wrap items-center gap-1.5 pl-[38px]">
               {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
-              {chip(x.today.length, '오늘', 'bg-brand-100 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
+              {chip(x.today.length, '오늘', 'bg-brand-50 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
               {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
               {chip(x.soon.length, '이번 주', 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300')}
             </span>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-500 dark:text-neutral-300">
-            {open ? '접기' : '펼치기'}
-            <ChevronDown size={18} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-          </span>
         </button>
         {open && <div className="px-3 pb-3">{body}</div>}
       </div>
