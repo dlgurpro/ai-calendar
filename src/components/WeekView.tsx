@@ -86,11 +86,11 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
         </div>
 
         {lanes.length > 0 && (
-          <div className="relative shrink-0 border-b border-line pb-1.5 dark:border-neutral-700">
-            {/* 날짜 칸 구분선·오늘 표시 */}
+          <div className="relative shrink-0 pb-1.5">
+            {/* 날짜 칸 구분선·오늘 표시: 막대 아래 구분선은 오늘 칸에서는 그리지 않아, 오늘 강조가 막대 밑으로 끊기지 않고 이어짐 */}
             <div className="pointer-events-none absolute inset-0 grid grid-cols-7">
               {days.map((d) => (
-                <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayMid : ''}`} />
+                <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayMid : 'border-b'}`} />
               ))}
             </div>
             <div className="relative grid grid-cols-7 gap-y-1" style={{ gridAutoRows: '24px' }}>
