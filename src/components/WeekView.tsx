@@ -1,10 +1,11 @@
-import { DOW, dayNum, parseDate, weekOf } from '../lib/dates'
+import { DOW, addDays, dayNum, parseDate } from '../lib/dates'
 import type { Schedule } from '../lib/types'
 import { ScheduleCard } from './common'
 import { Plus } from 'lucide-react'
 
 interface Props {
-  cursor: string
+  /** 보여줄 7일의 첫날 */
+  start: string
   today: string
   items: Schedule[]
   onCreate: (d: string) => void
@@ -12,8 +13,8 @@ interface Props {
   onToggle: (s: Schedule, done: boolean) => void
 }
 
-export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: Props) {
-  const days = weekOf(cursor)
+export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Props) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   return (
     <div className="flex h-full flex-col overflow-y-auto md:grid md:grid-cols-7 md:overflow-hidden">
       {days.map((d) => {

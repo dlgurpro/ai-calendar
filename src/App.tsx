@@ -18,6 +18,7 @@ import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
 import { InviteModal } from './components/InviteModal'
 import { useMedia } from './components/common'
+import { useSwipe } from './lib/useSwipe'
 
 export default function App() {
   if (!supabase) return <Main teamId={null} />
@@ -47,7 +48,13 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
-  const [view, setView] = useState<View>('month')
+  const [view, setViewRaw] = useState<View>('month')
+  /** 주간에서 끌어서 옮긴 시작일. null 이면 일요일 시작의 기본 주 */
+  const [freeStart, setFreeStart] = useState<string | null>(null)
+  const setView = (v: View) => {
+    setFreeStart(null)
+    setViewRaw(v)
+  }
   const [filter, setFilter] = useState<CatFilter>('all')
   const [hideDone, setHideDone] = useState(false)
   const [query, setQuery] = useState('')
@@ -103,8 +110,25 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const open = (s: Schedule) => setModal({ mode: 'edit', schedule: s })
   const create = (d: string) => setModal({ mode: 'create', draft: blank(d) })
 
-  const shift = (dir: 1 | -1) => setCursor((c) => (view === 'week' ? addDays(c, 7 * dir) : addMonths(c, dir)))
+  /** 주간 화면의 시작일: 끌어서 옮겼으면 그 날짜, 아니면 cursor 가 속한 주의 일요일 */
+  const weekStart = freeStart ?? weekOf(cursor)[0]
+  const shift = (dir: 1 | -1) => {
+    if (view === 'week') {
+      const next = addDays(weekStart, 7 * dir)
+      setFreeStart(freeStart ? next : null) // 끌어서 옮긴 상태면 그 요일 기준을 유지
+      setCursor(next)
+    } else setCursor((c) => addMonths(c, dir))
+  }
+  /** 주간: 끈 만큼(일 단위) 이동 */
+  const panDays = (days: number) => {
+    const next = addDays(weekStart, days)
+    setFreeStart(next)
+    setCursor(next)
+  }
+  // 월간은 좌우 스와이프로 한 달씩, 주간은 끈 만큼 이동 (터치·트랙패드)
+  const swipe = useSwipe(view === 'month' ? { onMonth: shift } : view === 'week' ? { onDays: panDays } : {})
   const goToday = () => {
+    setFreeStart(null)
     setCursor(today)
     setSelected(today)
   }
@@ -116,13 +140,12 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const title = useMemo(() => {
     const d = parseDate(cursor)
     if (view === 'week') {
-      const w = weekOf(cursor)
-      const a = parseDate(w[0])
-      const b = parseDate(w[6])
+      const a = parseDate(weekStart)
+      const b = parseDate(addDays(weekStart, 6))
       return `${a.getMonth() + 1}.${a.getDate()} – ${b.getMonth() + 1}.${b.getDate()}`
     }
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월`
-  }, [cursor, view])
+  }, [cursor, view, weekStart])
 
   const dayList = (sections: boolean) => (
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
@@ -157,7 +180,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
       />
 
       <div className="flex min-h-0 flex-1">
-        <main className="relative min-w-0 flex-1 overflow-hidden">
+        <main className="relative min-w-0 flex-1 overflow-hidden" {...swipe}>
           {view === 'board' ? (
             <BoardView
               items={filter === 'all' ? base : base}
@@ -181,7 +204,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
             )
           ) : (
             <div className="h-full pb-32 xl:pb-0">
-              <WeekView cursor={cursor} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
+              <WeekView start={weekStart} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
             </div>
           )}
         </main>
