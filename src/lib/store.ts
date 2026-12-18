@@ -117,17 +117,18 @@ function loadLabels(): Label[] {
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
 export interface Pending { user_id: string; name: string }
 
-/** 가입 신청자 목록과 승인·거절 (팀장만 목록이 보임. Supabase 모드 전용) */
+/** 가입 신청자 목록과 승인·거절 (팀장·관리자만 목록이 보임. Supabase 모드 전용) */
 export function usePending(teamId: string | null) {
   const [list, setList] = useState<Pending[]>([])
-  const [owner, setOwner] = useState(false)
+  /** 내 역할. 팀장(owner)·관리자(admin)는 가입 신청을 승인·거절할 수 있고, 역할 변경은 팀장만 한다 */
+  const [role, setRole] = useState<'owner' | 'admin' | 'member' | null>(null)
   const load = useCallback(async () => {
     if (!supabase || !teamId) return
     const sb = supabase
     const { data: u } = await sb.auth.getUser()
     if (u.user) {
       const { data: me } = await sb.from('team_members').select('role').eq('team_id', teamId).eq('user_id', u.user.id).single()
-      setOwner(me?.role === 'owner')
+      setRole((me?.role as 'owner' | 'admin' | 'member') ?? null)
     }
     const { data } = await sb.from('team_members').select('user_id,display_name').eq('team_id', teamId).eq('status', 'pending').order('display_name')
     setList((data ?? []).map((r) => ({ user_id: r.user_id as string, name: r.display_name as string })))
@@ -152,7 +153,7 @@ export function usePending(teamId: string | null) {
     await supabase!.rpc('reject_member', { member_user_id: id })
     load()
   }
-  return { list, owner, approve, reject }
+  return { list, owner: role === 'owner', canApprove: role === 'owner' || role === 'admin', approve, reject, reload: load }
 }
 
 const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']

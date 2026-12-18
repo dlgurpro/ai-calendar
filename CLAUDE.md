@@ -32,5 +32,5 @@ React + Vite + TypeScript + Tailwind + Supabase 로 만든 팀 공유 캘린더 
 - **월간 뷰 밀도**: 한 주 높이에 따라 글씨·막대 크기를 3단계로 줄이고(`MonthView.tsx` 의 `density`), 칸에 안 들어가는 일정은 `+N` 으로 접는다. 창이 작아져도 스크롤 없이 한 화면에 맞아야 한다(아주 낮은 창만 예외).
 - **자연어 파서**: `parseInput` 은 순수 함수로 유지한다(나중에 AI 서버 호출로 보강할 수 있게). 표현을 추가·수정하면 `scripts/parser-cases.ts` 에 케이스를 같이 추가한다. AI(Claude API) 연동은 비용 때문에 보류 중이며, 붙인다면 정규식 파서를 예비로 남기는 하이브리드로 한다.
 - **담당자 아바타(사진)는 추후 처리**: 지금 보드 카드는 담당자 이름만 글자로 보여준다. 사진·아바타는 사용자가 나중에 하기로 했으니 먼저 만들지 않는다.
-- **가입·승인**: 이메일+비밀번호로 가입하며 확인 메일은 보내지 않는다(Supabase 'Confirm email' 꺼 둠). 최초 가입자가 팀장(`create_team`)이고, 이후 가입자는 `request_join` 으로 승인 대기(`status='pending'`)가 되어 팀 데이터를 못 읽고, 팀장이 `InviteModal` 에서 승인(`approve_member`)해야 쓸 수 있다. 팀 데이터 접근은 `is_team_member`(승인된 사람만)로 막는다. 구글·카카오 버튼은 비활성(추후).
+- **가입·승인**: 이메일+비밀번호로 가입하며 확인 메일은 보내지 않는다(Supabase 'Confirm email' 꺼 둠). 최초 가입자가 팀장(`create_team`)이고, 이후 가입자는 `request_join` 으로 승인 대기(`status='pending'`)가 되어 팀 데이터를 못 읽고, 팀장이 `InviteModal` 에서 승인(`approve_member`)해야 쓸 수 있다. 팀 데이터 접근은 `is_team_member`(승인된 사람만)로 막는다. 역할은 `owner`(팀장)·`admin`(관리자)·`member`: 관리자는 가입 승인·거절만 하고(`is_team_admin`), 관리자 지정·해제(`set_member_role`)·팀장 넘기기(`transfer_owner`)·비밀번호 초기화는 팀장만 한다. 팀장은 항상 한 명이다. 구글·카카오 버튼은 비활성(추후).
 - **스크롤바**: 평소엔 보이지 않고 마우스를 올릴 때만 연하게 보이게 전역 CSS(`src/index.css`)로 처리했다. 개별 요소에서 스크롤바를 다시 꾸미지 않는다.

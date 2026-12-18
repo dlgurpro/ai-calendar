@@ -5,7 +5,12 @@ import type { Pending } from '../lib/store'
 
 interface Props {
   pending: Pending[]
+  /** 팀장: 역할 변경·팀장 넘기기·비밀번호 초기화 가능 */
   owner: boolean
+  /** 팀장 또는 관리자: 가입 신청 승인·거절 가능 */
+  canApprove: boolean
+  /** 역할이 바뀐 뒤 목록을 다시 불러오라고 알림 */
+  onChanged: () => void
   onApprove: (id: string) => void
   onReject: (id: string) => void
   onClose: () => void
@@ -22,8 +27,8 @@ const tempPassword = () => {
 
 const copyText = async (t: string) => navigator.clipboard.writeText(t)
 
-/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절, 팀원 비밀번호 초기화(팀장만), 내 비밀번호 변경. Supabase 모드 전용 */
-export function InviteModal({ pending, owner, onApprove, onReject, onClose }: Props) {
+/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만), 내 비밀번호 변경. Supabase 모드 전용 */
+export function InviteModal({ pending, owner, canApprove, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
   const link = window.location.origin
 
@@ -54,8 +59,8 @@ export function InviteModal({ pending, owner, onApprove, onReject, onClose }: Pr
         <h3 className="mb-2 mt-5 flex items-center gap-1.5 text-sm font-bold">
           가입 신청 <span className="rounded-full bg-slate-100 px-1.5 text-xs font-medium text-slate-500 dark:bg-neutral-700">{pending.length}</span>
         </h3>
-        {!owner ? (
-          <p className="text-xs text-slate-400">가입 신청은 팀장만 승인할 수 있어요.</p>
+        {!canApprove ? (
+          <p className="text-xs text-slate-400">가입 신청은 팀장·관리자만 승인할 수 있어요.</p>
         ) : pending.length === 0 ? (
           <p className="text-xs text-slate-400">대기 중인 신청이 없어요.</p>
         ) : (
@@ -74,9 +79,85 @@ export function InviteModal({ pending, owner, onApprove, onReject, onClose }: Pr
           </ul>
         )}
 
+        {owner && <ManageRoles onChanged={onChanged} />}
         {owner && <ResetPasswords />}
       </div>
     </div>
+  )
+}
+
+interface RoleRow { user_id: string; display_name: string; role: 'owner' | 'admin' | 'member' }
+
+/** 팀장 전용: 승인된 팀원을 관리자로 지정·해제하거나, 팀장 자리를 넘김 */
+function ManageRoles({ onChanged }: { onChanged: () => void }) {
+  const [rows, setRows] = useState<RoleRow[]>([])
+  const [me, setMe] = useState('')
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+
+  const load = async () => {
+    const sb = supabase!
+    const { data: u } = await sb.auth.getUser()
+    setMe(u.user?.id ?? '')
+    const { data } = await sb.from('team_members').select('user_id,display_name,role').eq('status', 'approved').order('display_name')
+    setRows((data ?? []) as RoleRow[])
+  }
+  useEffect(() => {
+    load()
+  }, [])
+
+  const run = async (fn: 'set_member_role' | 'transfer_owner', args: Record<string, string>) => {
+    setMsg('')
+    const { error } = await supabase!.rpc(fn, args)
+    setConfirm(null)
+    if (error) return setMsg('바꾸지 못했어요: ' + error.message)
+    await load()
+    onChanged()
+  }
+
+  const others = rows.filter((r) => r.user_id !== me)
+  return (
+    <>
+      <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요.</p>
+      {others.length === 0 ? (
+        <p className="text-xs text-slate-400">승인된 다른 팀원이 아직 없어요.</p>
+      ) : (
+        <ul className="space-y-2">
+          {others.map((r) => (
+            <li key={r.user_id} className="rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.display_name}</span>
+                {r.role === 'admin' && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">관리자</span>}
+                <button
+                  onClick={() => run('set_member_role', { member_user_id: r.user_id, new_role: r.role === 'admin' ? 'member' : 'admin' })}
+                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300"
+                >
+                  {r.role === 'admin' ? '관리자 해제' : '관리자 지정'}
+                </button>
+                <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
+                  팀장 넘기기
+                </button>
+              </div>
+              {confirm === r.user_id && (
+                <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
+                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀장으로 정하면 나는 일반 팀원이 되고, 되돌리려면 새 팀장이 다시 넘겨줘야 해요.</p>
+                  <div className="mt-2 flex gap-2">
+                    <button onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                      취소
+                    </button>
+                    <button onClick={() => run('transfer_owner', { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                      팀장 넘기기
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+    </>
   )
 }
 
@@ -94,7 +175,7 @@ function ResetPasswords() {
     sb.from('team_members')
       .select('user_id,display_name')
       .eq('status', 'approved')
-      .eq('role', 'member')
+      .neq('role', 'owner')
       .order('display_name')
       .then(({ data }) => setMembers((data ?? []) as Member[]))
   }, [])

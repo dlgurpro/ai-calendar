@@ -41,10 +41,14 @@ create table if not exists public.team_members (
   team_id uuid not null references public.teams(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,  -- Supabase 로그인 계정
   display_name text not null,         -- 팀원에게 보이는 이름 (가입할 때 입력한 이름)
-  role text not null default 'member' check (role in ('owner', 'member')),  -- owner = 팀장
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 관리자(가입 승인·거절 가능), member = 일반 팀원
   color text,                         -- (예약) 팀원별 색. 지금은 쓰지 않음
   primary key (team_id, user_id)
 );
+
+-- 이미 만들어 둔 DB 를 위해: 허용하는 역할에 'admin'(관리자)을 추가한다. (여러 번 실행해도 안전)
+alter table public.team_members drop constraint if exists team_members_role_check;
+alter table public.team_members add constraint team_members_role_check check (role in ('owner', 'admin', 'member'));
 
 -- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
 alter table public.team_members add column if not exists avatar_url text;
@@ -168,6 +172,12 @@ returns boolean language sql security definer stable set search_path = public as
   select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and role = 'owner' and status = 'approved');
 $$;
 
+-- 지금 로그인한 사람이 이 팀의 팀장 또는 관리자인가? (가입 신청을 보고 승인·거절할 수 있는 사람)
+create or replace function public.is_team_admin(tid uuid)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and role in ('owner', 'admin') and status = 'approved');
+$$;
+
 -- 테이블마다 접근 제한을 켠다. (켜 두고 정책을 안 만들면 아무도 접근 못 한다)
 alter table public.teams enable row level security;
 alter table public.team_members enable row level security;
@@ -180,12 +190,12 @@ create policy teams_select on public.teams for select using (public.is_team_memb
 
 -- 팀원 목록 읽기:
 --   · 내 행은 항상 (승인 대기 중인지 화면이 알아야 하므로)
---   · 팀장은 신청자까지 전부 (승인·거절하려면 봐야 하므로)
+--   · 팀장·관리자는 신청자까지 전부 (승인·거절하려면 봐야 하므로)
 --   · 승인된 팀원은 다른 승인된 팀원만 (담당자 선택 목록용. 신청자는 팀장만 보인다)
 drop policy if exists members_select on public.team_members;
 create policy members_select on public.team_members for select using (
   user_id = auth.uid()
-  or public.is_team_owner(team_id)
+  or public.is_team_admin(team_id)
   or (status = 'approved' and public.is_team_member(team_id))
 );
 
@@ -290,28 +300,28 @@ begin
     on conflict (team_id, user_id) do nothing;
 end $$;
 
--- 신청 승인: 팀장만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
+-- 신청 승인: 팀장·관리자만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
 create or replace function public.approve_member(member_user_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   update public.team_members set status = 'approved'
     where user_id = member_user_id and status = 'pending'
-      and public.is_team_owner(team_id);   -- 호출한 사람이 팀장이어야 함
-  -- 바뀐 행이 없으면(팀장이 아니거나, 대기 중인 신청이 없으면) 오류
-  if not found then raise exception 'only the owner can approve a pending request'; end if;
+      and public.is_team_admin(team_id);   -- 호출한 사람이 팀장 또는 관리자여야 함
+  -- 바뀐 행이 없으면(권한이 없거나, 대기 중인 신청이 없으면) 오류
+  if not found then raise exception 'only an owner or admin can approve a pending request'; end if;
 end $$;
 
--- 신청 거절: 팀장만 가능. 승인 대기 중인 신청 기록을 지운다. (이미 승인된 팀원은 지우지 않는다)
+-- 신청 거절: 팀장·관리자만 가능. 승인 대기 중인 신청 기록을 지운다. (이미 승인된 팀원은 지우지 않는다)
 create or replace function public.reject_member(member_user_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   delete from public.team_members
     where user_id = member_user_id and status = 'pending'
-      and public.is_team_owner(team_id);
+      and public.is_team_admin(team_id);
 end $$;
 
 -- 팀원 비밀번호 초기화: 팀장만 가능. 메일 없이 팀장이 임시 비밀번호를 정해 주는 방식이다.
---   · 대상은 같은 팀의 '승인된 일반 팀원'만 (팀장 자신이나 다른 팀장, 신청자는 불가)
+--   · 대상은 같은 팀의 '승인된 팀원·관리자'만 (팀장 자신, 신청자는 불가)
 --   · 비밀번호는 Supabase 로그인(GoTrue)과 같은 bcrypt 형식으로 auth.users 에 저장한다
 --   · 바꾸면 그 사람의 기존 로그인 세션을 모두 지워 다시 로그인하게 한다
 --   · 이 함수는 auth 스키마를 직접 수정하므로 팀장 권한 검사를 반드시 통과해야만 동작한다
@@ -322,7 +332,7 @@ begin
   if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
   if not exists (
     select 1 from public.team_members m
-    where m.user_id = member_user_id and m.status = 'approved' and m.role = 'member'
+    where m.user_id = member_user_id and m.status = 'approved' and m.role <> 'owner'
       and public.is_team_owner(m.team_id)
   ) then
     raise exception 'only the owner can reset a member password';
@@ -362,6 +372,38 @@ begin
   update public.team_members set display_name = nm where user_id = auth.uid();
   update public.schedules set assignee_names = array_replace(assignee_names, m.display_name, nm)
     where team_id = m.team_id and m.display_name = any(assignee_names);
+end $$;
+
+-- 팀원 역할 바꾸기: 팀장만 가능. 승인된 팀원을 관리자(admin)로 올리거나 일반 팀원(member)으로 내린다.
+--   · 관리자는 가입 신청을 승인·거절할 수 있다. 비밀번호 초기화·역할 변경은 팀장만 한다.
+--   · 팀장 자신과 팀장 역할은 바꿀 수 없다. (팀장을 넘기려면 transfer_owner 를 쓴다)
+create or replace function public.set_member_role(member_user_id uuid, new_role text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if new_role not in ('admin', 'member') then raise exception 'invalid role'; end if;
+  if member_user_id = auth.uid() then raise exception 'cannot change own role'; end if;
+  update public.team_members set role = new_role
+    where user_id = member_user_id and status = 'approved' and role <> 'owner'
+      and public.is_team_owner(team_id);
+  if not found then raise exception 'only the owner can change an approved member role'; end if;
+end $$;
+
+-- 팀장 넘기기: 팀장만 가능. 승인된 팀원 한 명을 새 팀장으로 올리고, 지금 팀장은 일반 팀원이 된다.
+-- 팀장은 항상 한 명이다. 한 번에 처리하므로 팀장이 없는 순간은 생기지 않는다.
+create or replace function public.transfer_owner(member_user_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select team_id into tid from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved';
+  if tid is null then raise exception 'only the owner can transfer ownership'; end if;
+  if member_user_id = auth.uid() then raise exception 'already the owner'; end if;
+  if not exists (select 1 from public.team_members where team_id = tid and user_id = member_user_id and status = 'approved') then
+    raise exception 'the new owner must be an approved member';
+  end if;
+  update public.team_members set role = 'owner' where team_id = tid and user_id = member_user_id;
+  update public.team_members set role = 'member' where team_id = tid and user_id = auth.uid();
 end $$;
 
 -- ---------------------------------------------------------------------

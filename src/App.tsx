@@ -177,7 +177,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         onDrawer={() => setDrawer(!drawer)}
         onManageLabels={() => setLabelMgr(true)}
         onInvite={teamId ? () => setInviteOpen(true) : undefined}
-        pendingCount={pending.owner ? pending.list.length : 0}
+        pendingCount={pending.canApprove ? pending.list.length : 0}
         onSignOut={onSignOut}
         onProfile={teamId ? () => setProfileOpen(true) : undefined}
       />
@@ -269,7 +269,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
       )}
 
       {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
-      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>
