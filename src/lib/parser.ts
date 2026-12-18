@@ -59,6 +59,7 @@ function tidyTitle(t: string) {
     // 조사: "팀장님은" → "팀장님", "휴가로" → "휴가"
     .replace(/(님|씨)(?:은|는|이|가)(?=\s|$)/g, '$1')
     .replace(/(연차|휴가|반차|시간차)(?:으로|로)(?=\s|$)/g, '$1')
+    .replace(/(?:잡을|잡아야\s*할)\s*것/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -211,6 +212,23 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   } else if ((m = text.match(/정오/))) {
     time = '12:00'
     cut(/정오/)
+  }
+  // 시각이 없어도 끼니 말에서 보통 시각을 추정: 점심 12시, 저녁 식사·약속 18시, 아침 식사 8시
+  if (!time) {
+    if (/점심/.test(text)) time = '12:00'
+    else if (/저녁\s*(?:식사|약속|미팅|회식)/.test(text)) time = '18:00'
+    else if (/아침\s*(?:식사|약속|미팅)/.test(text)) time = '08:00'
+  }
+  // 걸리는 시간: "한 시간 정도", "2시간", "30분", "1시간 반" → 종료 시각 (시작 시각이 있을 때만)
+  if (time && !endTime && (m = text.match(/(?<![가-힣\d])(한|두|세|네|다섯|\d{1,2})\s*시간(?!차)\s*(반)?\s*(?:정도|가량|쯤)?|(?<![가-힣\d:])(\d{1,3})\s*분\s*(?:정도|가량|쯤)?(?![가-힣])/))) {
+    const KO_N: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 }
+    const mins = m[3] ? +m[3] : (KO_N[m[1]] ?? +m[1]) * 60 + (m[2] ? 30 : 0)
+    const [th, tm] = time.split(':').map(Number)
+    const total = th * 60 + tm + mins
+    if (mins > 0 && total < 24 * 60) {
+      endTime = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
+      text = text.replace(m[0], ' ')
+    }
   }
   if (time && endTime && endTime <= time) endTime = null // 끝이 시작보다 빠르면 잘못 읽은 것
   const hasTime = time !== null
