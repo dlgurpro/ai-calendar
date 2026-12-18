@@ -38,29 +38,29 @@ const VIEWS: [View, string][] = [
 export function TopBar(p: Props) {
   const searching = p.query !== ''
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-slate-800 md:px-4 xl:flex-nowrap [@media(max-height:480px)]:py-1.5">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-800 md:px-4 xl:flex-nowrap [@media(max-height:480px)]:py-1.5">
       {/* 좌측 */}
       <div className="flex items-center gap-2">
         <div className="hidden h-8 w-8 place-items-center rounded-xl bg-brand-500 text-white sm:grid">
           <CalendarCheck2 size={18} />
         </div>
-        <button onClick={p.onToday} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+        <button onClick={p.onToday} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-neutral-700 dark:hover:bg-neutral-900">
           오늘
         </button>
         {/* 보드에서는 이전/다음 영역을 숨기되 자리는 유지해서, 가운데 월간·주간·보드 토글이 뷰를 바꿔도 같은 위치에 있게 함 */}
         <div className={`flex items-center ${p.view === 'board' ? 'invisible' : ''}`} aria-hidden={p.view === 'board'}>
-            <button onClick={p.onPrev} aria-label="이전" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <button onClick={p.onPrev} aria-label="이전" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-neutral-900">
               <ChevronLeft size={18} />
             </button>
             <h1 className="min-w-[7rem] text-center text-base font-bold tracking-tight sm:min-w-[8.5rem] md:text-lg">{p.title}</h1>
-            <button onClick={p.onNext} aria-label="다음" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <button onClick={p.onNext} aria-label="다음" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-neutral-900">
               <ChevronRight size={18} />
             </button>
         </div>
       </div>
 
       {/* 중앙: 알약 세그먼트 */}
-      <div className="order-last mx-auto flex w-full rounded-full bg-slate-100 p-0.5 dark:bg-slate-800 sm:order-none sm:w-auto xl:mx-auto">
+      <div className="order-last mx-auto flex w-full rounded-full bg-slate-100 p-0.5 dark:bg-neutral-900 sm:order-none sm:w-auto xl:mx-auto">
         {VIEWS.map(([v, label]) => (
           <button
             key={v}
@@ -83,13 +83,13 @@ export function TopBar(p: Props) {
           onClick={() => p.onHideDone(!p.hideDone)}
           title="완료 숨기기"
           className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition ${
-            p.hideDone ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'
+            p.hideDone ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-100 text-slate-500 dark:bg-neutral-900'
           }`}
         >
           <EyeOff size={13} />
           <span className="hidden sm:inline">완료 숨기기</span>
         </button>
-        <div className={`flex items-center rounded-full bg-slate-100 dark:bg-slate-800 ${searching ? 'pl-2.5' : ''}`}>
+        <div className={`flex items-center rounded-full bg-slate-100 dark:bg-neutral-900 ${searching ? 'pl-2.5' : ''}`}>
           {searching && (
             <input autoFocus value={p.query} onChange={(e) => p.onQuery(e.target.value)} className="w-28 bg-transparent text-xs outline-none md:w-40" placeholder="검색" />
           )}
@@ -101,21 +101,21 @@ export function TopBar(p: Props) {
             {searching ? <X size={14} /> : <Search size={14} />}
           </button>
         </div>
-        <button onClick={p.onDark} aria-label="다크모드" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+        <button onClick={p.onDark} aria-label="다크모드" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-900">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
         {p.onInvite && (
-          <button onClick={p.onInvite} aria-label="팀원 초대·승인" title="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+          <button onClick={p.onInvite} aria-label="팀원 초대·승인" title="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-900">
             <UserPlus size={14} />
             {!!p.pendingCount && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{p.pendingCount}</span>}
           </button>
         )}
         {p.onSignOut && (
-          <button onClick={p.onSignOut} aria-label="로그아웃" title="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+          <button onClick={p.onSignOut} aria-label="로그아웃" title="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-900">
             <LogOut size={14} />
           </button>
         )}
-        <button onClick={p.onDrawer} aria-label="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 md:grid xl:hidden">
+        <button onClick={p.onDrawer} aria-label="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-900 md:grid xl:hidden">
           <PanelRight size={14} />
         </button>
       </div>
@@ -138,14 +138,14 @@ function Chips({ filter, onFilter, onManageLabels }: Pick<Props, 'filter' | 'onF
           key={k}
           onClick={() => onFilter(k)}
           className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-            filter === k ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            filter === k ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-neutral-900'
           }`}
         >
           {k !== 'all' && <span className={`h-1.5 w-1.5 rounded-full ${labels.find((l) => l.id === k)?.style.dot}`} />}
           {label}
         </button>
       ))}
-      <button onClick={onManageLabels} aria-label="업무 종류 관리" title="업무 종류 관리" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+      <button onClick={onManageLabels} aria-label="업무 종류 관리" title="업무 종류 관리" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-900">
         <Settings2 size={14} />
       </button>
     </>

@@ -133,7 +133,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
 
   return (
     <LabelsProvider labels={labels}>
-    <div className="flex h-full flex-col bg-white dark:bg-slate-900">
+    <div className="flex h-full flex-col bg-white dark:bg-black">
       <TopBar
         title={title}
         view={view}
@@ -176,7 +176,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
             ) : (
               <div className="h-full overflow-y-auto pb-40">
                 <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} />
-                <div className="border-t border-line dark:border-slate-800">{dayList(false)}</div>
+                <div className="border-t border-line dark:border-neutral-800">{dayList(false)}</div>
               </div>
             )
           ) : (
@@ -188,9 +188,9 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
 
         {/* PC 우측 슬림 패널 */}
         {isXl && (
-          <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-slate-800">
+          <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-neutral-800">
             <div className="min-h-0 flex-1 overflow-y-auto">{dayList(true)}</div>
-            {input('border-t border-line p-4 dark:border-slate-800')}
+            {input('border-t border-line p-4 dark:border-neutral-800')}
           </aside>
         )}
       </div>
@@ -198,9 +198,9 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
       {/* 태블릿 드로어 */}
       {!isXl && isMd && drawer && (
         <div className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawer(false)}>
-          <aside onClick={(e) => e.stopPropagation()} className="absolute inset-y-0 right-0 w-80 overflow-y-auto bg-white shadow-2xl dark:bg-slate-900">
+          <aside onClick={(e) => e.stopPropagation()} className="absolute inset-y-0 right-0 w-80 overflow-y-auto bg-white shadow-2xl dark:bg-neutral-950">
             <div className="flex justify-end px-3 pt-3">
-              <button onClick={() => setDrawer(false)} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <button onClick={() => setDrawer(false)} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-900">
                 <X size={16} />
               </button>
             </div>
@@ -211,7 +211,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
 
       {/* xl 미만: 하단 고정 입력 바 */}
       {!isXl && (
-        <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-neutral-800 dark:bg-black/95">
           {input('mx-auto max-w-2xl')}
         </div>
       )}

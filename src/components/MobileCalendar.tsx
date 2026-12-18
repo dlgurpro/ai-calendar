@@ -34,14 +34,14 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
             <button
               key={d}
               onClick={() => onSelect(d)}
-              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-slate-100 dark:bg-slate-700/50' : ''}`}
+              className={`flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1 ${isSel ? 'bg-slate-100 dark:bg-neutral-800/50' : ''}`}
             >
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full text-[13px] font-semibold ${
                   isToday
                     ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                     : monthOf(d) !== cur
-                      ? 'text-slate-300 dark:text-slate-600'
+                      ? 'text-slate-300 dark:text-neutral-600'
                       : dow === 0
                         ? 'text-rose-500'
                         : dow === 6

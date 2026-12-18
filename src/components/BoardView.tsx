@@ -36,7 +36,7 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
             role="switch"
             aria-checked={!showAll}
             onClick={() => onShowAll(!showAll)}
-            className={`relative h-5 w-9 rounded-full transition ${!showAll ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+            className={`relative h-5 w-9 rounded-full transition ${!showAll ? 'bg-brand-500' : 'bg-slate-300 dark:bg-neutral-700'}`}
           >
             <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${!showAll ? 'left-[18px]' : 'left-0.5'}`} />
           </button>
@@ -68,10 +68,10 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
                 setOver(null)
               }}
               className={`flex min-h-0 w-[82%] shrink-0 snap-center flex-col rounded-lg p-2 transition md:w-auto ${
-                isOver ? 'bg-brand-50 ring-2 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/50' : 'bg-slate-100/80 dark:bg-slate-800/40'
+                isOver ? 'bg-brand-50 ring-2 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/50' : 'bg-slate-100/80 dark:bg-neutral-900/40'
               }`}
             >
-              <header className="flex items-center gap-1.5 px-2 pb-2.5 pt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
+              <header className="flex items-center gap-1.5 px-2 pb-2.5 pt-1.5 text-[13px] text-slate-500 dark:text-neutral-400">
                 <h3 className="font-medium">{STATUS_LABEL[status]}</h3>
                 <span className="text-slate-400 dark:text-slate-500">{list.length}</span>
               </header>
@@ -136,17 +136,17 @@ function Card({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(s)}
-      className={`cursor-grab rounded-lg bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-slate-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-slate-700/60 ${
+      className={`cursor-grab rounded-lg bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-neutral-900 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-neutral-800/60 ${
         dragging ? 'opacity-40' : ''
       }`}
     >
-      <p className="text-[15px] leading-snug text-slate-800 dark:text-slate-100">{s.title}</p>
+      <p className="text-[15px] leading-snug text-slate-800 dark:text-neutral-100">{s.title}</p>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
         <span className={`rounded-[4px] border bg-white px-1.5 py-px text-xs dark:bg-transparent ${label.style.chip}`}>{label.name}</span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-500 dark:text-neutral-400">
         {hasCheck(s) ? (
           <CheckBox
             checked={s.is_completed}
@@ -170,7 +170,7 @@ function Card({
                 e.stopPropagation()
                 onMove(s, COLUMNS[idx - 1])
               }}
-              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-slate-700"
+              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-neutral-800"
               aria-label="이전 단계로"
             >
               <ChevronLeft size={16} />
@@ -181,7 +181,7 @@ function Card({
                 e.stopPropagation()
                 onMove(s, COLUMNS[idx + 1])
               }}
-              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-slate-700"
+              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-neutral-800"
               aria-label="다음 단계로"
             >
               <ChevronRight size={16} />
@@ -191,10 +191,10 @@ function Card({
       </div>
 
       {/* 담당자는 여러 명일 수 있어 줄바꿈해서 모두 보여줌 */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-neutral-700">
         {s.assignee_names.length > 0 ? (
           s.assignee_names.map((n) => (
-            <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+            <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-neutral-800 dark:text-neutral-200">
               {n}
             </span>
           ))

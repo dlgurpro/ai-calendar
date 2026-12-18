@@ -25,7 +25,7 @@ export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: P
         return (
           <section
             key={d}
-            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-slate-800 ${isToday ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400' : ''}`}
+            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-neutral-800 ${isToday ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400' : ''}`}
           >
             <header className="flex items-center justify-between px-3 py-2">
               <div className="flex items-center gap-2">
@@ -38,12 +38,12 @@ export function WeekView({ cursor, today, items, onCreate, onOpen, onToggle }: P
                 </span>
                 <span className="text-xs text-slate-400">{DOW[dow]}</span>
               </div>
-              <button onClick={() => onCreate(d)} aria-label="일정 추가" className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800">
+              <button onClick={() => onCreate(d)} aria-label="일정 추가" className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-neutral-900">
                 <Plus size={16} />
               </button>
             </header>
             <div className="flex flex-col gap-1.5 px-2 pb-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:pb-24">
-              {list.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-slate-600">일정 없음</p>}
+              {list.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-neutral-600">일정 없음</p>}
               {list.map((s) => (
                 <ScheduleCard key={s.id} s={s} today={today} dense onOpen={onOpen} onToggle={onToggle} />
               ))}
