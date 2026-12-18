@@ -84,8 +84,9 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
         )}
 
         {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
-        {owner && <ManageRoles onChanged={onChanged} />}
-        {owner && <ResetPasswords />}
+        {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
+        {owner && <ManageRoles onChanged={onChanged} refresh={pending.length} />}
+        {owner && <ResetPasswords refresh={pending.length} />}
         <ChangePassword />
       </div>
     </div>
@@ -134,7 +135,7 @@ function TeamNameEdit({ current, onRenamed }: { current: string; onRenamed: (nam
 interface RoleRow { user_id: string; display_name: string; role: 'owner' | 'admin' | 'member' }
 
 /** 팀장 전용: 승인된 팀원을 관리자로 지정·해제하거나, 팀장 자리를 넘김 */
-function ManageRoles({ onChanged }: { onChanged: () => void }) {
+function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: number }) {
   const [rows, setRows] = useState<RoleRow[]>([])
   const [me, setMe] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -149,7 +150,7 @@ function ManageRoles({ onChanged }: { onChanged: () => void }) {
   }
   useEffect(() => {
     load()
-  }, [])
+  }, [refresh])
 
   const run = async (fn: 'set_member_role' | 'transfer_owner', args: Record<string, string>) => {
     setMsg('')
@@ -207,7 +208,7 @@ function ManageRoles({ onChanged }: { onChanged: () => void }) {
 }
 
 /** 팀장 전용: 팀원을 골라 임시 비밀번호를 정해 줌 (메일을 쓰지 않는 비밀번호 분실 대응) */
-function ResetPasswords() {
+function ResetPasswords({ refresh }: { refresh: number }) {
   const [members, setMembers] = useState<Member[]>([])
   const [target, setTarget] = useState<Member | null>(null)
   const [pw, setPw] = useState('')
@@ -223,7 +224,7 @@ function ResetPasswords() {
       .neq('role', 'owner')
       .order('display_name')
       .then(({ data }) => setMembers((data ?? []) as Member[]))
-  }, [])
+  }, [refresh])
 
   const run = async () => {
     if (!target) return
