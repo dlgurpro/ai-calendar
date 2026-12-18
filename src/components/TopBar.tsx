@@ -100,15 +100,25 @@ export function TopBar(p: Props) {
           <EyeOff size={13} />
           <span className="hidden sm:inline">완료 숨기기</span>
         </button>
-        <div className={`flex items-center rounded-full bg-slate-100 dark:bg-neutral-800 ${searching ? 'pl-2.5' : ''}`}>
+        {/* 검색: 버튼 자리는 그대로 두고, 입력창은 그 위에 겹쳐 왼쪽으로 펼침 (다른 아이콘이 밀리거나 줄바꿈되지 않게) */}
+        <div className="relative h-7 w-7 shrink-0">
           {searching && (
-            <input autoFocus value={p.query} onChange={(e) => p.onQuery(e.target.value)} className="w-28 bg-transparent text-xs outline-none md:w-40" placeholder="검색" />
+            <div className="absolute right-0 top-0 z-20 flex h-7 w-44 items-center rounded-full bg-slate-100 pl-3 shadow-md ring-1 ring-brand-300 dark:bg-neutral-700 md:w-60">
+              <input
+                autoFocus
+                value={p.query}
+                onChange={(e) => p.onQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && p.onQuery('')}
+                className="min-w-0 flex-1 bg-transparent pr-8 text-xs outline-none"
+                placeholder="검색"
+              />
+            </div>
           )}
           <button
             onClick={() => (searching ? p.onQuery('') : p.onQuery(' '))}
             aria-label="검색"
             data-tip={searching ? '검색 닫기' : '검색'}
-            className="grid h-7 w-7 place-items-center rounded-full text-slate-500"
+            className={`absolute right-0 top-0 z-30 grid h-7 w-7 place-items-center rounded-full text-slate-500 ${searching ? '' : 'bg-slate-100 dark:bg-neutral-800'}`}
           >
             {searching ? <X size={14} /> : <Search size={14} />}
           </button>
