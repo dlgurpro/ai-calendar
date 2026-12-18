@@ -1,6 +1,7 @@
 import { isBar, type Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { StatusChip, useShowStatus } from './common'
+import { useScheduleTip, type TipBind } from './ScheduleTip'
 import { useEffect, useRef, useState } from 'react'
 import { DOW, ampm, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
 
@@ -29,16 +30,15 @@ function density(rowH: number) {
   return { dateH: 20, laneH: 15, dotH: 15, pad: 2, wrap: 'pb-0 pt-0.5', date: 'h-4 min-w-4 text-[11px] leading-none', bar: 'text-[10px] leading-none', item: 'py-0 text-[11px] leading-[14px]', sub: 'text-[9px]', dot: 'h-1.5 w-1.5' }
 }
 
-/** 마우스를 올렸을 때 보이는 설명: 제목과 담당자 */
-const tip = (s: Schedule) => `${s.title}\n담당: ${s.assignee_names.length ? s.assignee_names.join(', ') : '없음'}`
-
 export function MonthView({ cursor, selected, today, items, onSelect, onCreate, onOpen }: Props) {
   const curMonth = monthOf(cursor)
   // 마지막 주가 전부 다음 달이면 숨겨서 5주/6주로 자동 조절
   const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === curMonth)
+  const { bind, node } = useScheduleTip()
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {node}
       <div className="grid grid-cols-7 border-b border-line text-center text-[13px] font-medium dark:border-neutral-700 [@media(max-height:480px)]:text-[11px]">
         {DOW.map((d, i) => (
           <div key={d} className={`py-2.5 [@media(max-height:480px)]:py-1 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : 'text-slate-400'}`}>
@@ -58,6 +58,7 @@ export function MonthView({ cursor, selected, today, items, onSelect, onCreate, 
             onSelect={onSelect}
             onCreate={onCreate}
             onOpen={onOpen}
+            bind={bind}
           />
         ))}
       </div>
@@ -74,7 +75,8 @@ function WeekRow({
   onSelect,
   onCreate,
   onOpen,
-}: Omit<Props, 'cursor'> & { week: string[]; curMonth: string }) {
+  bind,
+}: Omit<Props, 'cursor'> & { week: string[]; curMonth: string; bind: TipBind }) {
   const { labelOf } = useLabels()
   const showStatus = useShowStatus()
   const rowRef = useRef<HTMLDivElement>(null)
@@ -187,7 +189,7 @@ function WeekRow({
               e.stopPropagation()
               onOpen(s)
             }}
-            title={tip(s)}
+            {...bind(s)}
             className={`flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left ${z.bar} font-bold text-white transition hover:brightness-95 ${
               labelOf(s.category).style.bar
             } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'}`}
@@ -223,7 +225,7 @@ function WeekRow({
                   e.stopPropagation()
                   onOpen(s)
                 }}
-                title={tip(s)}
+                {...bind(s)}
                 className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-700/50`}
               >
                 <span className={`${z.dot} shrink-0 rounded-full ${labelOf(s.category).style.dot} ${s.is_completed ? 'opacity-45' : ''}`} />

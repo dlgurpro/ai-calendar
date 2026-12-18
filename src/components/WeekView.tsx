@@ -1,6 +1,7 @@
 import { DOW, addDays, dayNum, parseDate } from '../lib/dates'
 import type { Schedule } from '../lib/types'
 import { ScheduleCard } from './common'
+import { useScheduleTip } from './ScheduleTip'
 import { Plus } from 'lucide-react'
 
 interface Props {
@@ -14,9 +15,11 @@ interface Props {
 }
 
 export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Props) {
+  const { bind, node } = useScheduleTip()
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   return (
     <div className="flex h-full flex-col overflow-y-auto md:grid md:grid-cols-7 md:overflow-hidden">
+      {node}
       {days.map((d) => {
         const list = items
           .filter((s) => s.start_date <= d && s.end_date >= d)
@@ -46,7 +49,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
             <div className="flex flex-col gap-1.5 px-2 pb-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:pb-24">
               {list.length === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-neutral-600">일정 없음</p>}
               {list.map((s) => (
-                <ScheduleCard key={s.id} s={s} today={today} dense onOpen={onOpen} onToggle={onToggle} />
+                <ScheduleCard key={s.id} s={s} today={today} dense tip={bind} onOpen={onOpen} onToggle={onToggle} />
               ))}
             </div>
           </section>

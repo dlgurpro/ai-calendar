@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
+import type { TipBind } from './ScheduleTip'
 import { ddayInfo, hhmm } from '../lib/dates'
 
 export function useMedia(query: string) {
@@ -114,12 +115,15 @@ export function ScheduleCard({
   onOpen,
   onToggle,
   dense = false,
+  tip,
 }: {
   s: Schedule
   today: string
   onOpen: (s: Schedule) => void
   onToggle: (s: Schedule, done: boolean) => void
   dense?: boolean
+  /** 마우스를 올리면 말풍선을 띄우는 이벤트 (주간 카드용) */
+  tip?: TipBind
 }) {
   const { labelOf } = useLabels()
   const hasCheck = useHasCheck()
@@ -131,6 +135,7 @@ export function ScheduleCard({
   return (
     <div
       onClick={() => onOpen(s)}
+      {...tip?.(s)}
       className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-white ${
         dense ? 'p-2' : 'p-3'
       } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:border-neutral-600`}
