@@ -155,7 +155,7 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
         role="dialog"
         aria-label="오늘의 브리핑"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
+        className="flex h-[min(88dvh,680px)] w-full max-w-md flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
       >
         <div className="px-5 pb-1 pt-5">
           <div className="flex items-center gap-3">
