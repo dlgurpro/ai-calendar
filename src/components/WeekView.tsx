@@ -26,7 +26,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
         return (
           <section
             key={d}
-            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-neutral-800 ${isToday ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400' : ''}`}
+            className={`flex shrink-0 flex-col border-b border-line md:min-h-0 md:shrink md:border-b-0 md:border-r dark:border-neutral-700 ${isToday ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400' : ''}`}
           >
             <header className="flex items-center justify-between px-3 py-2">
               <div className="flex items-center gap-2">
@@ -39,7 +39,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
                 </span>
                 <span className="text-xs text-slate-400">{DOW[dow]}</span>
               </div>
-              <button onClick={() => onCreate(d)} aria-label="일정 추가" className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-neutral-900">
+              <button onClick={() => onCreate(d)} aria-label="일정 추가" className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-neutral-800">
                 <Plus size={16} />
               </button>
             </header>

@@ -67,8 +67,8 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
   return <>{children(teamId!, () => sb.auth.signOut())}</>
 }
 
-const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-neutral-800'
-const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-neutral-700'
+const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-neutral-700'
+const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-neutral-600'
 const btn = 'w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50'
 
 const KO_ERROR: Record<string, string> = {
@@ -136,11 +136,11 @@ function Login() {
 
         {/* 소셜 로그인은 추후 제공: 화면에는 보이되 누를 수 없음 */}
         <div className="flex items-center gap-2 pt-1 text-[11px] text-slate-300 dark:text-neutral-600">
-          <span className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+          <span className="h-px flex-1 bg-slate-200 dark:bg-neutral-700" />
           또는
-          <span className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+          <span className="h-px flex-1 bg-slate-200 dark:bg-neutral-700" />
         </div>
-        <button disabled title="준비 중이에요" className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-400 opacity-60 dark:border-neutral-700">
+        <button disabled title="준비 중이에요" className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-400 opacity-60 dark:border-neutral-600">
           Google로 계속하기 <span className="text-[11px] font-normal">준비 중</span>
         </button>
         <button disabled title="준비 중이에요" className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191919] opacity-40">
@@ -180,11 +180,11 @@ function Notice({ title, body, action }: { title: string; body: string; action?:
       <p className="text-sm leading-relaxed text-slate-500">{body}</p>
       <div className="mt-4 flex gap-2">
         {action && (
-          <button className="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-900 dark:text-neutral-300" onClick={action[1]}>
+          <button className="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-800 dark:text-neutral-300" onClick={action[1]}>
             {action[0]}
           </button>
         )}
-        <button className="flex-1 rounded-xl py-2.5 text-sm text-slate-400 hover:bg-slate-50 dark:hover:bg-neutral-900" onClick={() => supabase!.auth.signOut()}>
+        <button className="flex-1 rounded-xl py-2.5 text-sm text-slate-400 hover:bg-slate-50 dark:hover:bg-neutral-800" onClick={() => supabase!.auth.signOut()}>
           로그아웃
         </button>
       </div>

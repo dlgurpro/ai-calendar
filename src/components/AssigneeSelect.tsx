@@ -7,7 +7,7 @@ export function MemberFace({ m, size = 24 }: { m: Member; size?: number }) {
   const style = { width: size, height: size, fontSize: size * 0.4 }
   if (m.avatar_url) return <img src={m.avatar_url} alt="" referrerPolicy="no-referrer" style={style} className="shrink-0 rounded-full object-cover" />
   return (
-    <span style={style} className="grid shrink-0 place-items-center rounded-full bg-slate-200 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-100">
+    <span style={style} className="grid shrink-0 place-items-center rounded-full bg-slate-200 font-semibold text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">
       {m.name.length >= 3 ? m.name.slice(-2) : m.name}
     </span>
   )
@@ -51,8 +51,8 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal }
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-left text-sm outline-none dark:bg-neutral-900 ${
-          invalid ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-500/20' : open ? 'border-brand-400' : 'border-slate-200 dark:border-neutral-700'
+        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-left text-sm outline-none dark:bg-neutral-800 ${
+          invalid ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-500/20' : open ? 'border-brand-400' : 'border-slate-200 dark:border-neutral-600'
         }`}
       >
         {value.length === 0 ? (
@@ -60,7 +60,7 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal }
         ) : (
           <span className="flex flex-wrap gap-1">
             {value.map((n) => (
-              <span key={n} className="flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs font-medium dark:bg-neutral-800">
+              <span key={n} className="flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs font-medium dark:bg-neutral-700">
                 <MemberFace m={all.find((m) => m.name === n)!} size={18} />
                 {n}
               </span>
@@ -70,13 +70,13 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal }
         <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ul role="listbox" aria-multiselectable className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+        <ul role="listbox" aria-multiselectable className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-neutral-600 dark:bg-neutral-800">
           {all.length === 0 && <li className="px-3 py-2 text-xs text-slate-400">팀원이 없어요</li>}
           {all.map((m) => {
             const on = value.includes(m.name)
             return (
               <li key={m.name} role="option" aria-selected={on}>
-                <button type="button" onClick={() => toggle(m.name)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-neutral-800">
+                <button type="button" onClick={() => toggle(m.name)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-neutral-700">
                   <MemberFace m={m} />
                   <span className="flex-1 text-left">{m.name}</span>
                   {on && <Check size={16} className="text-brand-500" />}

@@ -105,18 +105,18 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
           <span className={`rounded-full px-2 py-0.5 font-semibold ${labelOf(parsed.draft.category).style.soft} ${labelOf(parsed.draft.category).style.text}`}>
             {labelOf(parsed.draft.category).name}
           </span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-900 dark:text-neutral-300">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">
             {koDate(parsed.draft.start_date)}
             {parsed.draft.end_date > parsed.draft.start_date && ` ~ ${koDate(parsed.draft.end_date)}`}
           </span>
           {parsed.draft.start_time && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-900 dark:text-neutral-300">{parsed.draft.start_time}</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{parsed.draft.start_time}</span>
           )}
           <span className="truncate font-medium text-slate-700 dark:text-neutral-200">{parsed.draft.title}</span>
           {!parsed.hasDate && <span className="text-amber-600">날짜 미인식 → 오늘로 채움</span>}
         </div>
       )}
-      <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-400 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-400 dark:border-neutral-600 dark:bg-neutral-800">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -128,7 +128,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
           onClick={toggleMic}
           aria-label="음성 입력"
           className={`grid h-9 w-9 place-items-center rounded-xl transition ${
-            listening ? 'animate-pulse bg-rose-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-800 dark:text-neutral-300'
+            listening ? 'animate-pulse bg-rose-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300'
           }`}
         >
           {listening ? <MicOff size={17} /> : <Mic size={17} />}

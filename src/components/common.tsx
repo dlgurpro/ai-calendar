@@ -44,7 +44,7 @@ export function CheckBox({
             : 'border-white/80 bg-transparent'
           : checked
             ? 'border-slate-400 bg-slate-400 text-white dark:border-slate-500 dark:bg-slate-500'
-            : 'border-slate-300 bg-white hover:border-slate-400 dark:border-neutral-600 dark:bg-neutral-900'
+            : 'border-slate-300 bg-white hover:border-slate-400 dark:border-neutral-600 dark:bg-neutral-800'
       } ${className}`}
     >
       {checked && <Check size={10} strokeWidth={3.5} />}
@@ -110,7 +110,7 @@ export function ScheduleCard({
       onClick={() => onOpen(s)}
       className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-white ${
         dense ? 'p-2' : 'p-3'
-      } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-600`}
+      } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:border-neutral-600`}
     >
       <span className={`w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'self-stretch' : 'mt-1 h-8'}`} />
       <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
@@ -133,9 +133,9 @@ export function ScheduleCard({
         )}
         {/* 담당자는 보드 카드처럼 맨 아래 오른쪽에, 여러 명이면 줄바꿈 */}
         {s.assignee_names.length > 0 && (
-          <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-700">
+          <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600">
             {s.assignee_names.map((n) => (
-              <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-800 dark:text-neutral-200">
+              <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                 {n}
               </span>
             ))}

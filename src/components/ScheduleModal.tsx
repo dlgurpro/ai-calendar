@@ -18,7 +18,7 @@ interface Props {
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-700 dark:bg-neutral-800'
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600 dark:bg-neutral-700'
 
 export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members }: Props) {
   const { labels } = useLabels()
@@ -56,11 +56,11 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-500/40 dark:bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-900 dark:ring-1 dark:ring-neutral-600 sm:max-w-md sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600 sm:max-w-md sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
           <h2 className="text-base font-bold">{target.mode === 'edit' ? '일정 상세' : '새 일정'}</h2>
-          <button onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-900">
+          <button onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800">
             <X size={18} />
           </button>
         </div>
@@ -78,7 +78,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
                   if (l.kind === 'leave' && !f.start_time) set('is_all_day', true)
                 }}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  f.category === l.id ? `${l.style.soft} ${l.style.text} ring-1 ${l.style.ring}` : 'bg-slate-50 text-slate-400 dark:bg-neutral-800'
+                  f.category === l.id ? `${l.style.soft} ${l.style.text} ring-1 ${l.style.ring}` : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${l.style.dot}`} />
@@ -89,7 +89,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               onClick={onManageLabels}
               aria-label="업무 종류 관리"
               title="업무 종류 관리"
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-900"
+              className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800"
             >
               <Settings2 size={14} />
             </button>
@@ -145,7 +145,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
                     if (s !== 'todo' && !hasWho()) return askWho()
                     setF((p) => ({ ...p, status: s, is_completed: s === 'done' }))
                   }}
-                  className={`flex-1 rounded-lg py-2 text-xs font-semibold ${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-neutral-800'}`}
+                  className={`flex-1 rounded-lg py-2 text-xs font-semibold ${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'}`}
                 >
                   {STATUS_LABEL[s]}
                 </button>
@@ -154,7 +154,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
           </div>
         </div>
 
-        <div className="flex gap-2 border-t border-line px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-neutral-800">
+        <div className="flex gap-2 border-t border-line px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-neutral-700">
           {target.mode === 'edit' && (
             <button
               onClick={() => {
@@ -168,7 +168,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               <Trash2 size={15} /> 삭제
             </button>
           )}
-          <button onClick={onClose} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-800 dark:text-neutral-300">
+          <button onClick={onClose} className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
             취소
           </button>
           <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-40">

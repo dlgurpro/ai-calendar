@@ -37,21 +37,21 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-900 sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 sm:max-w-lg sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
           <div>
             <h2 className="text-base font-bold">업무 종류 관리</h2>
             <p className="mt-0.5 text-xs text-slate-400">종류마다 색을 정하면 달력에서 한눈에 구분됩니다. 팀원 모두에게 적용돼요.</p>
           </div>
-          <button onClick={onClose} aria-label="닫기" className="self-start rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-900">
+          <button onClick={onClose} aria-label="닫기" className="self-start rounded-full p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800">
             <X size={18} />
           </button>
         </div>
 
         <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
           {labels.map((l) => (
-            <li key={l.id} className="rounded-xl border border-line p-2.5 dark:border-neutral-800">
+            <li key={l.id} className="rounded-xl border border-line p-2.5 dark:border-neutral-700">
               <div className="flex items-center gap-2">
                 <span className={`h-3 w-3 shrink-0 rounded-full ${l.style.dot}`} />
                 <input
@@ -68,7 +68,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
                   value={l.kind}
                   onChange={(e) => onUpdate(l.id, { kind: e.target.value as LabelKind })}
                   title={KIND_HINT[l.kind]}
-                  className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-800 dark:text-neutral-300"
+                  className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-700 dark:text-neutral-300"
                 >
                   {KINDS.map((k) => (
                     <option key={k} value={k}>
@@ -94,7 +94,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
           ))}
         </ul>
 
-        <div className="space-y-2 border-t border-line px-5 py-4 dark:border-neutral-800">
+        <div className="space-y-2 border-t border-line px-5 py-4 dark:border-neutral-700">
           <p className="text-xs font-semibold text-slate-400">새 종류 추가</p>
           <div className="flex gap-2">
             <input
@@ -102,12 +102,12 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
               placeholder="예: 가정방문, 보수교육"
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-700 dark:bg-neutral-800"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600 dark:bg-neutral-700"
             />
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as LabelKind)}
-              className="rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-800 dark:text-neutral-300"
+              className="rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-600 outline-none dark:bg-neutral-700 dark:text-neutral-300"
             >
               {KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -142,7 +142,7 @@ function ColorPicker({ value, onChange }: { value: ColorKey; onChange: (c: Color
           title={COLORS[c].name}
           aria-label={COLORS[c].name}
           aria-pressed={value === c}
-          className={`h-6 w-6 rounded-full ${COLORS[c].swatch} transition ${value === c ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-white dark:ring-offset-neutral-900' : 'opacity-70 hover:opacity-100'}`}
+          className={`h-6 w-6 rounded-full ${COLORS[c].swatch} transition ${value === c ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-white dark:ring-offset-neutral-800' : 'opacity-70 hover:opacity-100'}`}
         />
       ))}
     </div>

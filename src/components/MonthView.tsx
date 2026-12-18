@@ -38,7 +38,7 @@ export function MonthView({ cursor, selected, today, items, onSelect, onCreate, 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="grid grid-cols-7 border-b border-line text-center text-[13px] font-medium dark:border-neutral-800 [@media(max-height:480px)]:text-[11px]">
+      <div className="grid grid-cols-7 border-b border-line text-center text-[13px] font-medium dark:border-neutral-700 [@media(max-height:480px)]:text-[11px]">
         {DOW.map((d, i) => (
           <div key={d} className={`py-2.5 [@media(max-height:480px)]:py-1 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : 'text-slate-400'}`}>
             {d}
@@ -118,7 +118,7 @@ function WeekRow({
   return (
     <div
       ref={rowRef}
-      className="relative grid min-h-0 grid-cols-7 overflow-hidden border-b border-line dark:border-neutral-800"
+      className="relative grid min-h-0 grid-cols-7 overflow-hidden border-b border-line dark:border-neutral-700"
       style={{ gridTemplateRows: `auto repeat(${laneCount}, ${z.laneH}px) 1fr` }}
     >
       {/* 날짜 칸 배경 */}
@@ -131,12 +131,12 @@ function WeekRow({
             key={d}
             onClick={() => onSelect(d)}
             onDoubleClick={() => onCreate(d)}
-            className={`group border-r border-line transition dark:border-neutral-800 ${i === 6 ? 'border-r-0' : ''} ${
+            className={`group border-r border-line transition dark:border-neutral-700 ${i === 6 ? 'border-r-0' : ''} ${
               isToday
                 ? 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400'
                 : isSel
-                  ? 'bg-slate-50 dark:bg-neutral-900/50'
-                  : 'hover:bg-slate-50/60 dark:hover:bg-neutral-900/30'
+                  ? 'bg-slate-50 dark:bg-neutral-800/50'
+                  : 'hover:bg-slate-50/60 dark:hover:bg-neutral-800/30'
             }`}
             style={{ gridColumn: i + 1, gridRow: `1 / span ${laneCount + 2}` }}
           />
@@ -222,7 +222,7 @@ function WeekRow({
                   onOpen(s)
                 }}
                 title={tip(s)}
-                className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-800/50 ${
+                className={`pointer-events-auto flex items-center gap-1.5 rounded px-0.5 ${z.item} text-left hover:bg-slate-100 dark:hover:bg-neutral-700/50 ${
                   s.is_completed ? 'opacity-45' : ''
                 }`}
               >
@@ -235,7 +235,7 @@ function WeekRow({
               </button>
             ))}
             {dots.length > shown && (
-              <span className={`mt-0.5 self-end rounded-full bg-slate-100 px-1.5 ${z.sub} font-semibold text-slate-500 dark:bg-neutral-800 dark:text-neutral-300`}>
+              <span className={`mt-0.5 self-end rounded-full bg-slate-100 px-1.5 ${z.sub} font-semibold text-slate-500 dark:bg-neutral-700 dark:text-neutral-300`}>
                 +{dots.length - shown}
               </span>
             )}

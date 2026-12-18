@@ -26,7 +26,7 @@ export function DayList({ date, today, items, onOpen, onToggle, onCreate, sectio
   const head = (
     <div className="flex items-center justify-between">
       <h2 className="text-sm font-bold">{label}</h2>
-      <button onClick={() => onCreate(date)} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200 dark:bg-neutral-900 dark:text-neutral-300">
+      <button onClick={() => onCreate(date)} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200 dark:bg-neutral-800 dark:text-neutral-300">
         <Plus size={13} /> 추가
       </button>
     </div>
@@ -54,7 +54,7 @@ export function DayList({ date, today, items, onOpen, onToggle, onCreate, sectio
     <section className="space-y-2">
       <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
         {title}
-        <span className="rounded-full bg-slate-100 px-1.5 text-[10px] dark:bg-neutral-900">{count}</span>
+        <span className="rounded-full bg-slate-100 px-1.5 text-[10px] dark:bg-neutral-800">{count}</span>
       </h3>
       {count === 0 ? <p className="text-xs text-slate-300 dark:text-neutral-600">없음</p> : children}
     </section>
