@@ -130,7 +130,6 @@ export function ScheduleCard({
   const label = labelOf(s.category)
   const st = label.style
   const badge = <DdayBadge s={s} today={today} />
-  const showStatus = useShowStatus()
   const check = hasCheck(s) ? <CheckBox checked={s.is_completed} onChange={(v) => onToggle(s, v)} className="mt-0.5 !h-4 !w-4" /> : null
   return (
     <div
@@ -144,8 +143,8 @@ export function ScheduleCard({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           {/* 상태(할·진·완)는 흐리게 하지 않고 선명하게 */}
-          {/* 주간(dense) 카드는 할·진·완을 항상 표시 */}
-          {(dense || showStatus(s)) && <StatusChip s={s} />}
+          {/* 주간·패널 카드는 할·진·완을 항상 표시 */}
+          <StatusChip s={s} />
           <span className={`text-[11px] font-semibold ${st.text} ${s.is_completed ? 'opacity-45' : ''}`}>{label.name}</span>
           {!dense && s.start_time && <span className="text-[11px] text-slate-400">{timeLabel(s)}</span>}
           {s.end_date > s.start_date && (
