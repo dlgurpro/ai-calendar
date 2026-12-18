@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { useLabelStore, useMembers, usePending, useSchedules } from './lib/store'
+import { useLabelStore, useMembers, usePending, useSchedules, useTeamName } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
@@ -47,6 +47,11 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
+  const teamName = useTeamName(teamId)
+  // 브라우저 탭 제목에 팀 이름을 붙임
+  useEffect(() => {
+    document.title = teamName ? `${teamName} · 팀 달력` : '팀 달력'
+  }, [teamName])
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -160,6 +165,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     <LabelsProvider labels={labels}>
     <div className="flex h-full flex-col bg-white dark:bg-[#1C1C1E]">
       <TopBar
+        teamName={teamName}
         title={title}
         view={view}
         onView={setView}

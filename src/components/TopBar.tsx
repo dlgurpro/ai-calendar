@@ -27,6 +27,8 @@ interface Props {
   /** 팀장에게만: 승인 대기 중인 가입 신청 수 */
   pendingCount?: number
   onSignOut?: () => void
+  /** 팀 이름 (Supabase 모드). 큰 화면에서 로고 옆에 보여줌 */
+  teamName?: string | null
   /** 내 정보(이름·비밀번호) 수정 */
   onProfile?: () => void
 }
@@ -46,6 +48,11 @@ export function TopBar(p: Props) {
         <div className="hidden h-8 w-8 place-items-center rounded-xl bg-brand-500 text-white sm:grid">
           <CalendarCheck2 size={18} />
         </div>
+        {p.teamName && (
+          <span title={p.teamName} className="hidden max-w-[9rem] truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 lg:block">
+            {p.teamName}
+          </span>
+        )}
         <button onClick={p.onToday} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-neutral-600 dark:hover:bg-neutral-800">
           오늘
         </button>

@@ -115,6 +115,21 @@ function loadLabels(): Label[] {
 }
 
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
+/** 팀 이름 (Supabase 모드). 데모 모드에서는 null */
+export function useTeamName(teamId: string | null) {
+  const [name, setName] = useState<string | null>(null)
+  useEffect(() => {
+    if (!supabase || !teamId) return
+    supabase
+      .from('teams')
+      .select('name')
+      .eq('id', teamId)
+      .single()
+      .then(({ data }) => setName((data?.name as string | undefined) ?? null))
+  }, [teamId])
+  return name
+}
+
 export interface Pending { user_id: string; name: string }
 
 /** 가입 신청자 목록과 승인·거절 (팀장·관리자만 목록이 보임. Supabase 모드 전용) */
