@@ -13,4 +13,3 @@ body { @apply bg-white text-slate-800 antialiased dark:bg-slate-900 dark:text-sl
 *:hover::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.28); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
