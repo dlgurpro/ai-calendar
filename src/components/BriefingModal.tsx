@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { CalendarCheck2, UserPlus, X } from 'lucide-react'
 import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
-import { buildBriefing } from '../lib/briefing'
+import { buildBriefing, type Briefing } from '../lib/briefing'
 import type { Schedule } from '../lib/types'
 import { DdayBadge, timeLabel } from './common'
 
@@ -31,11 +31,17 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
  */
 export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenSchedule, onOpenInvite, onClose }: Props) {
   const { labelOf, kindOf } = useLabels()
+  /** 위쪽 숫자 타일은 팀 전체 기준 */
   const b = useMemo(() => buildBriefing(items, today, kindOf), [items, today, kindOf])
+  /** 내 담당(내 이름이 담당자에 있는 일정)을 먼저, 나머지 팀 일정(남의 담당·담당자 없음)은 그 아래에 따로 */
+  const isMine = (s: Schedule) => !!me && s.assignee_names.includes(me)
+  const mine = useMemo(() => buildBriefing(items.filter(isMine), today, kindOf), [items, today, kindOf, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rest = useMemo(() => buildBriefing(items.filter((s) => !isMine(s)), today, kindOf), [items, today, kindOf, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const total = (x: Briefing) => x.overdue.length + x.soon.length + x.inProgress.length + x.today.length + x.absent.length
   const d = parseDate(today)
   const dateText = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`
 
-  const empty = b.overdue.length + b.soon.length + b.inProgress.length + b.today.length + b.absent.length === 0
+  const empty = total(b) === 0
 
   /** 위쪽 숫자 요약 타일 */
   const Tile = ({ n, label, cls }: { n: number; label: string; cls: string }) => (
@@ -93,6 +99,33 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
   const when = (s: Schedule) => (s.end_date > s.start_date ? `${md(s.start_date)} ~ ${md(s.end_date)}` : md(s.start_date))
   const timeBadge = (s: Schedule) => <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-500 dark:bg-neutral-700 dark:text-neutral-300">{s.start_time ? timeLabel(s) : '종일'}</span>
 
+  const sections = (x: Briefing) => (
+    <>
+          {section('지연', x.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
+          {section(
+            '오늘 일정',
+            x.today,
+            // 마감(할 일)은 D-Day 배지로 표시하고 시간은 작은 글씨로만, 그 외 일정은 시간 배지
+            (s) =>
+              kindOf(s.category) === 'task'
+                ? row(s, s.start_time ? timeLabel(s) : '', <DdayBadge s={s} today={today} always />)
+                : row(s, s.end_date > s.start_date ? when(s) : '', timeBadge(s)),
+            'bg-brand-500',
+          )}
+          {section('진행 중인 업무', x.inProgress, (s) => row(s, `${md(s.end_date)}까지`), 'bg-blue-500')}
+          {section('부재', x.absent, (s) => row(s, when(s)), 'bg-sky-400')}
+          {section('이번 주 마감', x.soon, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-amber-400')}
+    </>
+  )
+
+  /** 내 담당 / 팀 구분 제목 */
+  const GroupTitle = ({ text, n }: { text: string; n: number }) => (
+    <h2 className="mt-5 flex items-baseline gap-1.5 text-[13px] font-bold tracking-tight text-slate-700 dark:text-neutral-100">
+      {text}
+      <span className="text-xs font-semibold tabular-nums text-slate-400">{n}</span>
+    </h2>
+  )
+
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={onClose}>
       <div
@@ -131,23 +164,17 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
               승인을 기다리는 가입 신청 {waiting}건
             </button>
           )}
-          {section('지연', b.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
-          {section(
-            '오늘 일정',
-            b.today,
-            // 마감(할 일)은 D-Day 배지로 표시하고 시간은 작은 글씨로만, 그 외 일정은 시간 배지
-            (s) =>
-              kindOf(s.category) === 'task'
-                ? row(s, s.start_time ? timeLabel(s) : '', <DdayBadge s={s} today={today} always />)
-                : row(s, s.end_date > s.start_date ? when(s) : '', timeBadge(s)),
-            'bg-brand-500',
+          {me && (
+            <>
+              <GroupTitle text="내 담당" n={total(mine)} />
+              {total(mine) === 0 ? <p className="mt-2 rounded-xl bg-slate-50 px-3 py-3 text-center text-xs text-slate-400 dark:bg-neutral-700/40">내 담당으로 챙길 일은 없어요.</p> : sections(mine)}
+              <GroupTitle text="팀" n={total(rest)} />
+            </>
           )}
-          {section('진행 중인 업무', b.inProgress, (s) => row(s, `${md(s.end_date)}까지`), 'bg-blue-500')}
-          {section('부재', b.absent, (s) => row(s, when(s)), 'bg-sky-400')}
-          {section('이번 주 마감', b.soon, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-amber-400')}
-          {b.unassigned > 0 && (
+          {sections(rest)}
+          {rest.unassigned > 0 && (
             <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-              담당자가 없는 마감이 {b.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
+              담당자가 없는 마감이 {rest.unassigned}건 있어요. 일정을 눌러 담당자를 정해 주세요.
             </p>
           )}
           {empty && waiting === 0 && <p className="py-12 text-center text-sm text-slate-400">오늘은 챙길 일이 없어요. 좋은 하루 보내세요.</p>}
