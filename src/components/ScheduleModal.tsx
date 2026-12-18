@@ -119,6 +119,8 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
             종일 (달력에 막대로 표시)
           </label>
 
+          <div>
+          <p className="mb-1 text-xs text-slate-400">담당자</p>
           <AssigneeSelect
             members={members}
             value={assignees}
@@ -129,7 +131,8 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
               if (v.length > 0) setNeedWho(false)
             }}
           />
-          {needWho && <p className="-mt-1.5 text-xs font-medium text-rose-500">담당자를 선택하세요. 지정하지 않으려면 취소를 눌러 닫아 주세요.</p>}
+          {needWho && <p className="mt-1.5 text-xs font-medium text-rose-500">담당자를 선택하세요. 지정하지 않으려면 취소를 눌러 닫아 주세요.</p>}
+          </div>
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
           <div>

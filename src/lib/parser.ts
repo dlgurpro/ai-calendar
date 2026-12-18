@@ -253,7 +253,8 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     text.match(new RegExp(`담당(?:자)?\\s*(?:은|는|이|가|:|：)?\\s*${NAMES}\\s*(?:${TITLES})?님?`)) ??
     text.match(new RegExp(`${NAMES}\\s*(?:${TITLES})?님?\\s*담당(?:자)?(?![가-힣])`))
   const a = text.match(new RegExp(`([가-힣]{2,4})\\s*(?:${TITLES})?님`))
-  if (explicit && !NOT_NAME.test(explicit[1])) {
+  // 이름 없이 "담당자는"만 쓴 경우 "자는" 같은 조사 조각을 이름으로 읽지 않도록 거른다
+  if (explicit && !NOT_NAME.test(explicit[1]) && !/^자/.test(explicit[1]) && !/^(?:미정|미지정|없음|추후|모름)$/.test(explicit[1])) {
     for (const n of explicit[1].split(/\s*[,/·&、]\s*/)) if (n) assignee_names.push(stripTitle(n))
     text = text.replace(explicit[0], ' ')
   } else if (a && !NOT_NAME.test(a[1]) && !ONLY_TITLE.test(a[1])) {
