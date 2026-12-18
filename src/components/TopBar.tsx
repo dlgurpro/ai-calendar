@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, UserCircle2, UserPlus, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, UserCircle2, UserPlus, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -29,6 +29,8 @@ interface Props {
   onSignOut?: () => void
   /** 팀 이름 (Supabase 모드). 큰 화면에서 로고 옆에 보여줌 */
   teamName?: string | null
+  /** 오늘의 브리핑 열기 */
+  onBriefing?: () => void
   /** 내 정보(이름·비밀번호) 수정 */
   onProfile?: () => void
 }
@@ -110,6 +112,11 @@ export function TopBar(p: Props) {
             {searching ? <X size={14} /> : <Search size={14} />}
           </button>
         </div>
+        {p.onBriefing && (
+          <button onClick={p.onBriefing} aria-label="오늘 브리핑" title="오늘 브리핑" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+            <ClipboardList size={14} />
+          </button>
+        )}
         <button onClick={p.onDark} aria-label="다크모드" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>

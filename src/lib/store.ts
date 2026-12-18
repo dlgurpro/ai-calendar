@@ -30,6 +30,8 @@ export function useSchedules(teamId: string | null) {
   const [items, setItems] = useState<Schedule[]>(() => (supabase ? [] : loadMock()))
   const itemsRef = useRef(items)
   itemsRef.current = items
+  /** 일정을 한 번이라도 불러왔는가 (데모 모드는 처음부터 true). 브리핑이 빈 목록으로 먼저 뜨지 않게 한다 */
+  const [loaded, setLoaded] = useState(!supabase)
 
   useEffect(() => {
     if (!supabase) localStorage.setItem(KEY, JSON.stringify(items))
@@ -42,7 +44,11 @@ export function useSchedules(teamId: string | null) {
     sb.from('schedules')
       .select('*')
       .eq('team_id', teamId)
-      .then(({ data }) => alive && data && setItems(data.map(fromRow)))
+      .then(({ data }) => {
+        if (!alive) return
+        if (data) setItems(data.map(fromRow))
+        setLoaded(true)
+      })
 
     const ch = sb
       .channel(`schedules:${teamId}`)
@@ -101,7 +107,7 @@ export function useSchedules(teamId: string | null) {
 
   const resetMock = useCallback(() => setItems(MOCK_SCHEDULES), [])
 
-  return { items, add, update, remove, resetMock }
+  return { items, loaded, add, update, remove, resetMock }
 }
 
 function loadLabels(): Label[] {
@@ -116,6 +122,24 @@ function loadLabels(): Label[] {
 
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
 /** 팀 이름 (Supabase 모드). 데모 모드에서는 null */
+/** 로그인한 내 이름(팀원 목록에 보이는 이름). ready 는 확인이 끝났는지. 데모 모드는 이름 없이 바로 ready */
+export function useMyName(teamId: string | null) {
+  const [name, setName] = useState<string | null>(null)
+  const [ready, setReady] = useState(!supabase)
+  useEffect(() => {
+    if (!supabase || !teamId) return
+    const sb = supabase
+    sb.auth.getUser().then(async ({ data }) => {
+      if (data.user) {
+        const { data: row } = await sb.from('team_members').select('display_name').eq('team_id', teamId).eq('user_id', data.user.id).single()
+        setName((row?.display_name as string | undefined) ?? null)
+      }
+      setReady(true)
+    })
+  }, [teamId])
+  return { name, ready }
+}
+
 export function useTeamName(teamId: string | null) {
   const [name, setName] = useState<string | null>(null)
   useEffect(() => {

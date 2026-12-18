@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { useLabelStore, useMembers, usePending, useSchedules, useTeamName } from './lib/store'
+import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMyName } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
@@ -19,6 +19,7 @@ import { AuthGate } from './components/AuthGate'
 import { InviteModal } from './components/InviteModal'
 import { ProfileModal } from './components/ProfileModal'
 import { JoinToast } from './components/JoinToast'
+import { BriefingModal } from './components/BriefingModal'
 import { useMedia } from './components/common'
 import { useSwipe } from './lib/useSwipe'
 
@@ -42,7 +43,7 @@ const blank = (date: string): NewSchedule => ({
 })
 
 function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => void }) {
-  const { items, add, update, remove } = useSchedules(teamId)
+  const { items, loaded, add, update, remove } = useSchedules(teamId)
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -55,6 +56,21 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     document.title = `${waiting ? `(${waiting}) ` : ''}${teamName ? `${teamName} · 팀 달력` : '팀 달력'}`
   }, [teamName, waiting])
   const today = todayStr()
+  // 오늘의 브리핑: 앱을 하루 처음 열면 자동으로 뜸. 닫으면 오늘은 다시 안 뜨고, '다시 보지 않기'로 자동 표시를 끌 수 있음
+  const me = useMyName(teamId)
+  const [briefOpen, setBriefOpen] = useState(false)
+  const [briefAuto, setBriefAutoRaw] = useState(() => localStorage.getItem('briefing-off') !== '1')
+  const setBriefAuto = (on: boolean) => {
+    setBriefAutoRaw(on)
+    if (on) localStorage.removeItem('briefing-off')
+    else localStorage.setItem('briefing-off', '1')
+  }
+  useEffect(() => {
+    if (!loaded || !me.ready || !briefAuto) return
+    if (localStorage.getItem('briefing-last') === today) return
+    localStorage.setItem('briefing-last', today)
+    setBriefOpen(true)
+  }, [loaded, me.ready, briefAuto, today])
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
   const [view, setViewRaw] = useState<View>('month')
@@ -168,6 +184,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
     <div className="flex h-full flex-col bg-white dark:bg-[#1C1C1E]">
       <TopBar
         teamName={teamName}
+        onBriefing={() => setBriefOpen(true)}
         title={title}
         view={view}
         onView={setView}
@@ -277,6 +294,25 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
       )}
 
       {teamId && <JoinToast enabled={pending.canApprove} loaded={pending.loaded} list={pending.list} onOpen={() => setInviteOpen(true)} />}
+      {briefOpen && (
+        <BriefingModal
+          items={items}
+          today={today}
+          me={me.name}
+          waiting={waiting}
+          auto={briefAuto}
+          onAuto={setBriefAuto}
+          onOpenSchedule={(s) => {
+            setBriefOpen(false)
+            open(s)
+          }}
+          onOpenInvite={() => {
+            setBriefOpen(false)
+            setInviteOpen(true)
+          }}
+          onClose={() => setBriefOpen(false)}
+        />
+      )}
       {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
