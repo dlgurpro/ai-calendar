@@ -190,7 +190,7 @@ function WeekRow({
             title={tip(s)}
             className={`flex h-full w-full items-center gap-1 overflow-hidden px-1.5 text-left ${z.bar} font-bold text-white transition hover:brightness-95 ${
               labelOf(s.category).style.bar
-            } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'} ${s.is_completed ? 'opacity-45' : ''}`}
+            } ${cutL ? 'rounded-l-none' : 'rounded-l-[4px]'} ${cutR ? 'rounded-r-none' : 'rounded-r-[4px]'}`}
           >
             {showStatus(s) && <StatusChip s={s} className="!bg-white/90 !text-slate-700" />}
             <span className="truncate">
