@@ -6,7 +6,7 @@ export interface Briefing {
   overdue: Schedule[]
   /** 내일~7일 안에 마감인 할 일 */
   soon: Schedule[]
-  /** 진행 중인 업무 (위 목록에 이미 있는 것은 뺌) */
+  /** 진행 중인 업무 (다른 구역에 이미 나온 것은 뺌: 구역끼리 겹치지 않으므로 건수를 더하면 일정 수가 됨) */
   inProgress: Schedule[]
   /** 오늘 일정: 오늘 걸친 일반 일정 + 오늘이 마감인 끝나지 않은 할 일 (부재 제외, 시간 순) */
   today: Schedule[]
@@ -29,12 +29,12 @@ export function buildBriefing(items: Schedule[], today: string, kindOf: (categor
   const overdue = open.filter((s) => diffDays(s.end_date, today) < 0).sort(byEnd)
   const dueToday = open.filter((s) => diffDays(s.end_date, today) === 0).sort(byEnd)
   const soon = open.filter((s) => diffDays(s.end_date, today) > 0 && diffDays(s.end_date, today) <= 7).sort(byEnd)
-  const listed = new Set([...overdue, ...dueToday, ...soon].map((s) => s.id))
-  const inProgress = items.filter((s) => s.status === 'in_progress' && !listed.has(s.id)).sort(byEnd)
-
   const todayList = [...items.filter((s) => covers(s) && kindOf(s.category) === 'normal'), ...dueToday]
     .sort((a, b) => (a.start_time ?? '99').localeCompare(b.start_time ?? '99'))
   const absent = items.filter((s) => covers(s) && kindOf(s.category) === 'leave')
+  // 진행 중: 위 구역(지연·오늘 일정·이번 주 마감·부재)에 이미 나온 일정은 빼서 한 일정이 두 번 세어지지 않게 한다
+  const listed = new Set([...overdue, ...todayList, ...soon, ...absent].map((s) => s.id))
+  const inProgress = items.filter((s) => s.status === 'in_progress' && !listed.has(s.id)).sort(byEnd)
   const unassigned = open.filter((s) => s.assignee_names.length === 0 && diffDays(s.end_date, today) <= 7).length
 
   return { overdue, soon, inProgress, today: todayList, absent, unassigned }

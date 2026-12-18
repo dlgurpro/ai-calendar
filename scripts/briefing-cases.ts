@@ -20,6 +20,7 @@ const items: Schedule[] = [
   s('진행 업무', 'work', '2026-12-30', { assignee_names: ['이혁'], status: 'in_progress' }),
   s('오늘 마감 진행중', 'work', TODAY, { assignee_names: ['이혁'], status: 'in_progress' }),
   s('내 회의', 'meeting', TODAY, { assignee_names: ['이혁'], start_time: '14:00' }),
+  s('진행 중인 오늘 회의', 'meeting', TODAY, { assignee_names: ['이혁'], start_time: '16:00', status: 'in_progress' }),
   s('남의 회의', 'meeting', TODAY, { assignee_names: ['정민'], start_time: '10:00' }),
   s('담당 없는 행사', 'etc', TODAY, { start_time: '09:00' }),
   s('여러 날 회의', 'meeting', '2026-12-17', { end_date: '2026-12-19', assignee_names: ['이혁'] }),
@@ -40,8 +41,10 @@ const b = buildBriefing(items, TODAY, kindOf)
 eq('지연: 담당자와 상관없이 전체', t(b.overdue), ['지연 마감', '남의 지연 마감'])
 eq('7일 안 마감 (8일 뒤·너무 먼 것 제외, 담당 없는 것 포함)', t(b.soon), ['담당 없는 마감', '3일 뒤 마감'])
 eq('진행 중 (이미 위에 나온 것 제외)', t(b.inProgress), ['진행 업무'])
-eq('오늘 일정: 전체·여러 날·오늘 마감(끝낸 것 제외, 진행 중 포함) 합침', t(b.today).sort(), ['내 회의', '남의 회의', '담당 없는 행사', '여러 날 회의', '오늘 마감', '오늘 마감 진행중'].sort())
+eq('오늘 일정: 전체·여러 날·오늘 마감(끝낸 것 제외, 진행 중 포함) 합침', t(b.today).sort(), ['내 회의', '남의 회의', '담당 없는 행사', '여러 날 회의', '오늘 마감', '오늘 마감 진행중', '진행 중인 오늘 회의'].sort())
 eq('오늘 일정 시간순 앞쪽', t(b.today).slice(0, 3), ['담당 없는 행사', '남의 회의', '내 회의'])
+eq('진행 중: 다른 구역에 이미 나온 것은 제외 (오늘 회의가 두 번 세어지지 않음)', t(b.inProgress), ['진행 업무'])
+eq('구역끼리 겹치지 않음 (건수 합 = 서로 다른 일정 수)', (() => { const all = [...b.overdue, ...b.soon, ...b.inProgress, ...b.today, ...b.absent].map((x) => x.id); return all.length === new Set(all).size })(), true)
 eq('부재자: 오늘 걸친 연차만', t(b.absent), ['정은 연차'])
 eq('담당 없는 7일 내 마감 건수', b.unassigned, 1)
 

@@ -99,10 +99,11 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
 
   const sections = (x: Briefing) => (
     <>
-<div className="mt-3 grid grid-cols-3 gap-2">
+<div className="mt-3 grid grid-cols-4 gap-2">
           <Tile n={x.overdue.length} label="지연" cls="bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" />
           <Tile n={x.today.length} label="오늘 일정" cls="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" />
           <Tile n={x.absent.length} label="부재" cls="bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
+<Tile n={x.soon.length} label="이번 주 마감" cls="bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" />
 </div>
 
           {section('지연', x.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
@@ -138,13 +139,14 @@ export function BriefingModal({ items, today, me, waiting, auto, onAuto, onOpenS
           }`}
         >
           <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${open ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300'}`}>{icon}</span>
-          <span className="text-base font-bold tracking-tight">{title}</span>
-          <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}</span>
+          <span className="shrink-0 whitespace-nowrap text-base font-bold tracking-tight">{title}</span>
+          <span data-tip="지연·오늘 일정·부재·이번 주 마감·진행 중을 모두 합한 일정 수 (겹치지 않게 셈)" className="shrink-0 whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">{total(x)}건</span>
           {!open && (
-            <span className="ml-1 flex flex-wrap items-center gap-1">
+            <span className="ml-1 flex min-w-0 flex-wrap items-center gap-1">
               {chip(x.overdue.length, '지연', 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300')}
               {chip(x.today.length, '오늘', 'bg-brand-100 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300')}
               {chip(x.absent.length, '부재', 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300')}
+              {chip(x.soon.length, '이번 주', 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300')}
             </span>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-500 dark:text-neutral-300">
