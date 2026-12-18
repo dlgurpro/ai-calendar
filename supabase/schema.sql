@@ -21,6 +21,10 @@ create table if not exists public.team_members (
 );
 -- 로그인(구글/카카오) 계정의 프로필 사진
 alter table public.team_members add column if not exists avatar_url text;
+-- 가입 신청 상태: pending(팀장 승인 대기) → approved(사용 가능). 기존 팀원은 모두 approved
+alter table public.team_members add column if not exists status text not null default 'approved';
+alter table public.team_members drop constraint if exists team_members_status_check;
+alter table public.team_members add constraint team_members_status_check check (status in ('pending', 'approved'));
 
 -- 3. 일정 -------------------------------------------------------------
 create table if not exists public.schedules (
@@ -98,7 +102,12 @@ create table if not exists public.labels (
 -- 4. RLS --------------------------------------------------------------
 create or replace function public.is_team_member(tid uuid)
 returns boolean language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid());
+  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and status = 'approved');
+$$;
+
+create or replace function public.is_team_owner(tid uuid)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and role = 'owner' and status = 'approved');
 $$;
 
 alter table public.teams enable row level security;
@@ -110,7 +119,12 @@ drop policy if exists teams_select on public.teams;
 create policy teams_select on public.teams for select using (public.is_team_member(id));
 
 drop policy if exists members_select on public.team_members;
-create policy members_select on public.team_members for select using (public.is_team_member(team_id));
+-- 내 행(승인 대기 중인지 확인용) + 승인된 팀원 목록 + 팀장은 신청자까지 모두
+create policy members_select on public.team_members for select using (
+  user_id = auth.uid()
+  or public.is_team_owner(team_id)
+  or (status = 'approved' and public.is_team_member(team_id))
+);
 
 drop policy if exists schedules_select on public.schedules;
 drop policy if exists schedules_insert on public.schedules;
@@ -126,11 +140,14 @@ drop policy if exists labels_all on public.labels;
 create policy labels_all on public.labels for all
   using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
 
--- 6. 가입 구조: 최초 가입자(팀장)가 팀을 만들고, 나머지는 초대코드로만 참여 -------------
--- 로그인은 Supabase 이메일+비밀번호(가입 시 확인 메일 필수)를 쓰고, 이름은 가입할 때 넣은 값(user_metadata.full_name)을
--- 서버가 직접 꺼낸다. 구글·카카오 로그인을 나중에 붙이면 거기서 오는 이름·사진(avatar_url)도 같은 함수가 읽는다.
+-- 6. 가입 구조: 팀장이 처음 가입해 팀을 만들고, 나머지는 가입 신청 → 팀장 승인 ------------------
+-- 이메일+비밀번호로 가입하며 확인 메일은 보내지 않는다 (Authentication → Email 의 'Confirm email' 을 꺼 둔다).
+-- 신청한 사람은 status='pending' 이라 팀 데이터를 읽을 수 없고, 팀장이 승인하면 'approved' 가 되어 쓸 수 있다.
+-- 이름은 가입할 때 넣은 값(user_metadata.full_name)을 서버가 꺼낸다. (구글·카카오를 붙이면 이름·사진도 같은 함수가 읽음)
 drop function if exists public.create_team(text, text);
 drop function if exists public.join_team(text, text);
+drop function if exists public.join_team(text);
+drop function if exists public.reset_invite_code();
 
 create or replace function public.auth_profile()
 returns table (display_name text, avatar_url text)
@@ -152,13 +169,13 @@ language sql security definer stable set search_path = public, auth as $$
   from auth.users u where u.id = auth.uid();
 $$;
 
--- 아직 팀이 하나도 없는지(=지금 가입한 사람이 첫 가입자인지) 확인. 값은 true/false만 돌려준다.
+-- 아직 팀이 하나도 없는지(=지금 가입한 사람이 첫 가입자인지) 확인. true/false만 돌려준다.
 create or replace function public.team_exists()
 returns boolean language sql security definer stable set search_path = public as $$
   select exists (select 1 from public.teams);
 $$;
 
--- 팀 생성: 시스템에 팀이 없을 때만 가능 → 최초 가입자가 팀장(owner)이 된다.
+-- 팀 생성: 시스템에 팀이 없을 때만 가능 → 최초 가입자가 팀장(owner)이 되고 바로 승인 상태
 create or replace function public.create_team(team_name text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare tid uuid; p record;
@@ -166,31 +183,49 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   perform pg_advisory_xact_lock(7001); -- 동시에 두 명이 첫 가입자가 되는 것을 막음
   if exists (select 1 from public.teams) then
-    raise exception 'team already exists: an invite is required';
+    raise exception 'team already exists: approval is required';
   end if;
   select * into p from public.auth_profile();
   insert into public.teams (name) values (team_name) returning id into tid;
-  insert into public.team_members (team_id, user_id, display_name, avatar_url, role)
-    values (tid, auth.uid(), p.display_name, p.avatar_url, 'owner');
+  insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
+    values (tid, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved');
   return tid;
 end $$;
 
--- 초대코드로 참여
-create or replace function public.join_team(code text)
-returns uuid language plpgsql security definer set search_path = public as $$
+-- 가입 신청: 이미 팀이 있을 때 로그인한 사람이 승인 대기(pending)로 등록됨. 이미 신청했거나 팀원이면 그대로 둠
+create or replace function public.request_join()
+returns void language plpgsql security definer set search_path = public as $$
 declare tid uuid; p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select id into tid from public.teams where invite_code = code;
-  if tid is null then raise exception 'invalid invite code'; end if;
+  select id into tid from public.teams order by created_at limit 1;
+  if tid is null then raise exception 'no team yet'; end if;
   select * into p from public.auth_profile();
-  insert into public.team_members (team_id, user_id, display_name, avatar_url)
-    values (tid, auth.uid(), p.display_name, p.avatar_url)
-    on conflict (team_id, user_id) do update set display_name = excluded.display_name, avatar_url = excluded.avatar_url;
-  return tid;
+  insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
+    values (tid, auth.uid(), p.display_name, p.avatar_url, 'member', 'pending')
+    on conflict (team_id, user_id) do nothing;
 end $$;
 
--- 로그인할 때마다 호출: 구글/카카오에서 이름·사진이 바뀌었으면 팀원 정보도 갱신
+-- 팀장이 신청자를 승인
+create or replace function public.approve_member(member_user_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.team_members set status = 'approved'
+    where user_id = member_user_id and status = 'pending'
+      and public.is_team_owner(team_id);
+  if not found then raise exception 'only the owner can approve a pending request'; end if;
+end $$;
+
+-- 팀장이 신청을 거절(신청 기록 삭제). 승인된 팀원은 지우지 않음
+create or replace function public.reject_member(member_user_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.team_members
+    where user_id = member_user_id and status = 'pending'
+      and public.is_team_owner(team_id);
+end $$;
+
+-- 로그인할 때마다 호출: 이름·사진이 바뀌었으면 팀원 정보도 갱신
 create or replace function public.sync_my_profile()
 returns void language plpgsql security definer set search_path = public as $$
 declare p record;
@@ -198,18 +233,6 @@ begin
   if auth.uid() is null then return; end if;
   select * into p from public.auth_profile();
   update public.team_members set display_name = p.display_name, avatar_url = p.avatar_url where user_id = auth.uid();
-end $$;
-
--- 초대코드 새로 만들기 (팀장만). 이미 퍼진 코드를 못 쓰게 할 때 사용
-create or replace function public.reset_invite_code()
-returns text language plpgsql security definer set search_path = public as $$
-declare c text;
-begin
-  update public.teams set invite_code = substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)
-    where id in (select team_id from public.team_members where user_id = auth.uid() and role = 'owner')
-    returning invite_code into c;
-  if c is null then raise exception 'only the owner can reset the invite code'; end if;
-  return c;
 end $$;
 
 -- 5. Realtime ---------------------------------------------------------

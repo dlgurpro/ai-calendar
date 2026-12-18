@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { useLabelStore, useMembers, useSchedules } from './lib/store'
+import { useLabelStore, useMembers, usePending, useSchedules } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
@@ -43,6 +43,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const pending = usePending(teamId)
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -150,6 +151,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         onDrawer={() => setDrawer(!drawer)}
         onManageLabels={() => setLabelMgr(true)}
         onInvite={teamId ? () => setInviteOpen(true) : undefined}
+        pendingCount={pending.owner ? pending.list.length : 0}
         onSignOut={onSignOut}
       />
 
@@ -239,7 +241,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         />
       )}
 
-      {inviteOpen && teamId && <InviteModal teamId={teamId} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>

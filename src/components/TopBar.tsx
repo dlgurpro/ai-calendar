@@ -24,6 +24,8 @@ interface Props {
   onManageLabels: () => void
   /** Supabase 모드에서만 전달됨 */
   onInvite?: () => void
+  /** 팀장에게만: 승인 대기 중인 가입 신청 수 */
+  pendingCount?: number
   onSignOut?: () => void
 }
 
@@ -103,8 +105,9 @@ export function TopBar(p: Props) {
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
         {p.onInvite && (
-          <button onClick={p.onInvite} aria-label="팀원 초대" title="팀원 초대" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
+          <button onClick={p.onInvite} aria-label="팀원 초대·승인" title="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800">
             <UserPlus size={14} />
+            {!!p.pendingCount && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{p.pendingCount}</span>}
           </button>
         )}
         {p.onSignOut && (

@@ -115,6 +115,46 @@ function loadLabels(): Label[] {
 }
 
 /** 팀별 업무 종류(라벨). Mock 모드: localStorage / Supabase 모드: labels 테이블 + Realtime */
+export interface Pending { user_id: string; name: string }
+
+/** 가입 신청자 목록과 승인·거절 (팀장만 목록이 보임. Supabase 모드 전용) */
+export function usePending(teamId: string | null) {
+  const [list, setList] = useState<Pending[]>([])
+  const [owner, setOwner] = useState(false)
+  const load = useCallback(async () => {
+    if (!supabase || !teamId) return
+    const sb = supabase
+    const { data: u } = await sb.auth.getUser()
+    if (u.user) {
+      const { data: me } = await sb.from('team_members').select('role').eq('team_id', teamId).eq('user_id', u.user.id).single()
+      setOwner(me?.role === 'owner')
+    }
+    const { data } = await sb.from('team_members').select('user_id,display_name').eq('team_id', teamId).eq('status', 'pending').order('display_name')
+    setList((data ?? []).map((r) => ({ user_id: r.user_id as string, name: r.display_name as string })))
+  }, [teamId])
+  useEffect(() => {
+    if (!supabase || !teamId) return
+    load()
+    const sb = supabase
+    const ch = sb
+      .channel(`pending:${teamId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members', filter: `team_id=eq.${teamId}` }, load)
+      .subscribe()
+    return () => {
+      sb.removeChannel(ch)
+    }
+  }, [teamId, load])
+  const approve = async (id: string) => {
+    await supabase!.rpc('approve_member', { member_user_id: id })
+    load()
+  }
+  const reject = async (id: string) => {
+    await supabase!.rpc('reject_member', { member_user_id: id })
+    load()
+  }
+  return { list, owner, approve, reject }
+}
+
 const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']
 
 /** 팀원 목록. Supabase 모드는 team_members(구글·카카오 이름·사진), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
@@ -125,7 +165,7 @@ export function useMembers(teamId: string | null, items: Schedule[]): Member[] {
     const sb = supabase
     let alive = true
     const load = async () => {
-      const { data } = await sb.from('team_members').select('display_name,avatar_url').eq('team_id', teamId).order('display_name')
+      const { data } = await sb.from('team_members').select('display_name,avatar_url').eq('team_id', teamId).eq('status', 'approved').order('display_name')
       if (alive && data) setRows(data.map((r) => ({ name: r.display_name as string, avatar_url: (r.avatar_url as string | null) ?? null })))
     }
     load()

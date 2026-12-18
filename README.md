@@ -12,7 +12,7 @@ npm run dev
 ## Supabase 연결
 1. `supabase/schema.sql`을 SQL Editor에서 실행 (RLS, Realtime, `status`↔`is_completed` 동기화 트리거, 업무 종류 `labels` 테이블 포함). 스키마가 바뀌면 다시 실행하세요.
 2. `.env.example`을 `.env`로 복사해 값 입력
-3. 앱에서 가입 → 팀 생성(또는 초대코드로 참여)
+3. Supabase 의 Authentication → Email 에서 "Confirm email" 을 끈다(확인 메일을 보내지 않음). 앱에서 맨 처음 가입한 사람이 팀장이 되어 팀을 만들고, 이후 가입한 팀원은 팀장이 승인해야 사용할 수 있다
 
 ## 기능
 - 월간 / 주간 / **보드(칸반)** 뷰, 연속 막대·컬러 점, 완료 체크, 카테고리 필터, 다크모드
