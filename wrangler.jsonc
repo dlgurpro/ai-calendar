@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers 배포 설정: 빌드 결과(dist)를 정적 사이트로 올린다
+  "name": "ai-calendar",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./dist",
+    // 주소를 직접 열어도(새로고침 등) 앱이 뜨도록 모든 경로를 index.html 로 보낸다 (SPA)
+    "not_found_handling": "single-page-application"
+  }
+}
