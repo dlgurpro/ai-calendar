@@ -310,6 +310,28 @@ begin
       and public.is_team_owner(team_id);
 end $$;
 
+-- 팀원 비밀번호 초기화: 팀장만 가능. 메일 없이 팀장이 임시 비밀번호를 정해 주는 방식이다.
+--   · 대상은 같은 팀의 '승인된 일반 팀원'만 (팀장 자신이나 다른 팀장, 신청자는 불가)
+--   · 비밀번호는 Supabase 로그인(GoTrue)과 같은 bcrypt 형식으로 auth.users 에 저장한다
+--   · 바꾸면 그 사람의 기존 로그인 세션을 모두 지워 다시 로그인하게 한다
+--   · 이 함수는 auth 스키마를 직접 수정하므로 팀장 권한 검사를 반드시 통과해야만 동작한다
+create or replace function public.reset_member_password(member_user_id uuid, new_password text)
+returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
+  if not exists (
+    select 1 from public.team_members m
+    where m.user_id = member_user_id and m.status = 'approved' and m.role = 'member'
+      and public.is_team_owner(m.team_id)
+  ) then
+    raise exception 'only the owner can reset a member password';
+  end if;
+  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
+    where id = member_user_id;
+  delete from auth.sessions where user_id = member_user_id;
+end $$;
+
 -- 내 정보 동기화: 로그인할 때마다 호출한다. 계정의 이름·사진이 바뀌었으면 팀원 정보에도 반영한다.
 create or replace function public.sync_my_profile()
 returns void language plpgsql security definer set search_path = public as $$
