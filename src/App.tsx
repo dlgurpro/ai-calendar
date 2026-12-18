@@ -210,7 +210,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
 
       {/* xl 미만: 하단 고정 입력 바 */}
       {!isXl && (
-        <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
           {input('mx-auto max-w-2xl')}
         </div>
       )}
