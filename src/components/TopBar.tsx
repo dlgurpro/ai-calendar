@@ -92,7 +92,7 @@ export function TopBar(p: Props) {
         </div>
         <button
           onClick={() => p.onHideDone(!p.hideDone)}
-          title="완료 숨기기"
+          data-tip={p.hideDone ? '완료된 일정 다시 보기' : '완료된 일정 숨기기'}
           className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition ${
             p.hideDone ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-100 text-slate-500 dark:bg-neutral-800'
           }`}
@@ -107,36 +107,37 @@ export function TopBar(p: Props) {
           <button
             onClick={() => (searching ? p.onQuery('') : p.onQuery(' '))}
             aria-label="검색"
+            data-tip={searching ? '검색 닫기' : '검색'}
             className="grid h-7 w-7 place-items-center rounded-full text-slate-500"
           >
             {searching ? <X size={14} /> : <Search size={14} />}
           </button>
         </div>
         {p.onBriefing && (
-          <button onClick={p.onBriefing} aria-label="오늘 브리핑" title="오늘 브리핑" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          <button onClick={p.onBriefing} aria-label="오늘 브리핑" data-tip="오늘 브리핑" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <ClipboardList size={14} />
           </button>
         )}
-        <button onClick={p.onDark} aria-label="다크모드" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+        <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
         {p.onInvite && (
-          <button onClick={p.onInvite} aria-label="팀원 초대·승인" title="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          <button onClick={p.onInvite} aria-label="팀원 초대·승인" data-tip="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <UserPlus size={14} />
             {!!p.pendingCount && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{p.pendingCount}</span>}
           </button>
         )}
         {p.onProfile && (
-          <button onClick={p.onProfile} aria-label="내 정보" title="내 정보" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          <button onClick={p.onProfile} aria-label="내 정보" data-tip="내 정보" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <UserCircle2 size={14} />
           </button>
         )}
         {p.onSignOut && (
-          <button onClick={p.onSignOut} aria-label="로그아웃" title="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          <button onClick={p.onSignOut} aria-label="로그아웃" data-tip="로그아웃" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <LogOut size={14} />
           </button>
         )}
-        <button onClick={p.onDrawer} aria-label="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
+        <button onClick={p.onDrawer} aria-label="사이드 패널" data-tip="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
           <PanelRight size={14} />
         </button>
       </div>
