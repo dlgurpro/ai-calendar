@@ -1,7 +1,6 @@
-import { DOW, addDays, dayNum, diffDays, hhmm, parseDate } from '../lib/dates'
-import { isBar, type Schedule } from '../lib/types'
-import { useLabels } from '../lib/labels'
-import { ScheduleCard, StatusChip, useShowStatus } from './common'
+import { DOW, addDays, dayNum, diffDays, parseDate } from '../lib/dates'
+import type { Schedule } from '../lib/types'
+import { ScheduleCard } from './common'
 import { useScheduleTip } from './ScheduleTip'
 import { Plus } from 'lucide-react'
 
@@ -15,6 +14,8 @@ interface Props {
   onToggle: (s: Schedule, done: boolean) => void
 }
 
+/** 여러 날에 걸친 일정: 날짜 칸마다 반복하지 않고 카드 한 장을 여러 칸에 걸쳐 이어서 보여준다 */
+const isMulti = (s: Schedule) => s.end_date > s.start_date
 const byTime = (a: Schedule, b: Schedule) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.category.localeCompare(b.category)
 const todayCls = 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400'
 /** 넓은 화면의 오늘 칸: 머리줄·막대줄·목록이 세로로 이어져 하나의 테두리로 보이게, 위치별로 테두리를 나눠 그림 */
@@ -28,8 +29,6 @@ const todayBottom = 'bg-brand-500/25 shadow-[inset_2px_0_0_#22C070,inset_-2px_0_
  */
 export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Props) {
   const { bind, node } = useScheduleTip()
-  const { labelOf } = useLabels()
-  const showStatus = useShowStatus()
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const last = days[6]
 
@@ -57,9 +56,9 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
 
   // ── 넓은 화면: 이어지는 막대 ──
   const bars = items
-    .filter((s) => isBar(s) && s.start_date <= last && s.end_date >= start)
+    .filter((s) => isMulti(s) && s.start_date <= last && s.end_date >= start)
     .sort((a, b) => (a.start_date === b.start_date ? diffDays(b.end_date, b.start_date) - diffDays(a.end_date, a.start_date) : a.start_date < b.start_date ? -1 : 1))
-    .map((s) => ({ s, col: Math.max(0, diffDays(s.start_date, start)), end: Math.min(6, diffDays(s.end_date, start)), cutL: s.start_date < start, cutR: s.end_date > last }))
+    .map((s) => ({ s, col: Math.max(0, diffDays(s.start_date, start)), end: Math.min(6, diffDays(s.end_date, start)) }))
   const laneEnds: number[][] = []
   const lanes = bars.map((b) => {
     let lane = laneEnds.findIndex((used) => !used.some((c) => c >= b.col && c <= b.end))
@@ -86,31 +85,17 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
         </div>
 
         {lanes.length > 0 && (
-          <div className="relative shrink-0 pb-1.5">
+          <div className="relative shrink-0">
             {/* 날짜 칸 구분선·오늘 표시: 막대 아래 구분선은 오늘 칸에서는 그리지 않아, 오늘 강조가 막대 밑으로 끊기지 않고 이어짐 */}
             <div className="pointer-events-none absolute inset-0 grid grid-cols-7">
               {days.map((d) => (
                 <div key={d} className={`border-r border-line dark:border-neutral-700 ${d === today ? todayMid : 'border-b'}`} />
               ))}
             </div>
-            <div className="relative grid grid-cols-7 gap-y-1" style={{ gridAutoRows: '24px' }}>
-              {lanes.map(({ s, col, end, cutL, cutR, lane }) => (
-                <div key={s.id} className="flex items-center" style={{ gridColumn: `${col + 1} / ${end + 2}`, gridRow: lane + 1, paddingLeft: cutL ? 0 : 6, paddingRight: cutR ? 0 : 6 }}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(s)}
-                    {...bind(s)}
-                    className={`flex h-full w-full items-center gap-1.5 overflow-hidden px-2 text-left text-xs font-bold text-white transition hover:brightness-95 ${labelOf(s.category).style.bar} ${
-                      cutL ? 'rounded-l-none' : 'rounded-l-md'
-                    } ${cutR ? 'rounded-r-none' : 'rounded-r-md'} ${s.is_completed ? 'opacity-60' : ''}`}
-                  >
-                    {showStatus(s) && <StatusChip s={s} className="!bg-white/90 !text-slate-700" />}
-                    <span className="truncate">
-                      {s.start_time && !cutL && <span className="mr-1 opacity-80">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
-                      {s.title}
-                    </span>
-                    {s.assignee_names.length > 0 && <span className="ml-auto shrink-0 truncate pl-1 font-medium opacity-90">{s.assignee_names.join(', ')}</span>}
-                  </button>
+            <div className="relative grid grid-cols-7 gap-y-1.5 px-0 py-1">
+              {lanes.map(({ s, col, end, lane }) => (
+                <div key={s.id} className="px-2" style={{ gridColumn: `${col + 1} / ${end + 2}`, gridRow: lane + 1 }}>
+                  <ScheduleCard s={s} today={today} dense tip={bind} onOpen={onOpen} onToggle={onToggle} />
                 </div>
               ))}
             </div>
@@ -119,7 +104,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
 
         <div className="grid min-h-0 flex-1 grid-cols-7 overflow-hidden">
           {days.map((d) => {
-            const list = items.filter((s) => !isBar(s) && s.start_date === d).sort(byTime)
+            const list = items.filter((s) => !isMulti(s) && s.start_date === d).sort(byTime)
             return (
               <section key={d} className={`flex min-h-0 flex-col border-r border-line dark:border-neutral-700 ${d === today ? todayBottom : ''}`}>
                 <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-24 pt-1">
