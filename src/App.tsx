@@ -124,7 +124,7 @@ function Main({ teamId }: { teamId: string | null }) {
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
   )
   const input = (cls = '') => (
-    <InputBar today={today} className={cls} onSubmit={(d) => add(d)} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
+    <InputBar today={today} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
   )
 
   return (

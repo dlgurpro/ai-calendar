@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Mic, MicOff, Pencil, Send } from 'lucide-react'
+import { Mic, MicOff, Send } from 'lucide-react'
 import type { NewSchedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { parseInput } from '../lib/parser'
@@ -10,12 +10,12 @@ const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeec
 
 interface Props {
   today: string
-  onSubmit: (d: NewSchedule) => void
+  /** 보내기: 바로 저장하지 않고 일정 상세 창을 띄워 확인·수정 후 등록하게 함 */
   onEdit: (d: NewSchedule) => void
   className?: string
 }
 
-export function InputBar({ today, onSubmit, onEdit, className = '' }: Props) {
+export function InputBar({ today, onEdit, className = '' }: Props) {
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
   const recRef = useRef<any>(null)
@@ -90,7 +90,7 @@ export function InputBar({ today, onSubmit, onEdit, className = '' }: Props) {
     if (!parsed) return
     stopMic() // 전송하면 마이크도 같이 끔 (stop 후 늦게 도착하는 인식 결과가 입력창에 다시 들어오지 않게 abort)
     recRef.current?.abort?.()
-    onSubmit(parsed.draft)
+    onEdit(parsed.draft)
     setText('')
     baseRef.current = ''
     lastRef.current = ''
@@ -111,7 +111,7 @@ export function InputBar({ today, onSubmit, onEdit, className = '' }: Props) {
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{parsed.draft.start_time}</span>
           )}
           <span className="truncate font-medium text-slate-700 dark:text-slate-200">{parsed.draft.title}</span>
-          {!parsed.hasDate && <span className="text-amber-600">날짜 미인식 → 오늘로 등록</span>}
+          {!parsed.hasDate && <span className="text-amber-600">날짜 미인식 → 오늘로 채움</span>}
         </div>
       )}
       <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-400 dark:border-slate-700 dark:bg-slate-800">
@@ -132,18 +132,9 @@ export function InputBar({ today, onSubmit, onEdit, className = '' }: Props) {
           {listening ? <MicOff size={17} /> : <Mic size={17} />}
         </button>
         <button
-          onClick={() => parsed && (onEdit(parsed.draft), setText(''))}
-          disabled={!parsed}
-          aria-label="수정 후 등록"
-          title="수정 후 등록"
-          className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-500 enabled:hover:bg-slate-200 disabled:opacity-40 dark:bg-slate-700 dark:text-slate-300"
-        >
-          <Pencil size={16} />
-        </button>
-        <button
           onClick={submit}
           disabled={!parsed}
-          aria-label="등록"
+          aria-label="보내기" title="보내면 상세 창에서 확인하고 등록해요"
           className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500 text-white enabled:hover:bg-brand-600 disabled:opacity-40"
         >
           <Send size={16} />
