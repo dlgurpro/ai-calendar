@@ -406,6 +406,19 @@ begin
   update public.team_members set role = 'member' where team_id = tid and user_id = auth.uid();
 end $$;
 
+-- 팀 이름 바꾸기: 팀장만 가능. (teams 테이블은 직접 쓰기 정책이 없으므로 이 함수로만 바꾼다)
+create or replace function public.rename_team(new_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare nm text := btrim(coalesce(new_name, ''));
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if nm = '' then raise exception 'name is empty'; end if;
+  if char_length(nm) > 30 then raise exception 'name too long'; end if;
+  update public.teams set name = nm
+    where id = (select team_id from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved');
+  if not found then raise exception 'only the owner can rename the team'; end if;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 7. 실시간(Realtime)
 --    한 팀원이 일정·업무 종류·팀원 목록을 바꾸면 다른 팀원의 화면에도 바로 반영된다.

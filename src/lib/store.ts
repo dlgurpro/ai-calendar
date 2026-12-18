@@ -127,7 +127,7 @@ export function useTeamName(teamId: string | null) {
       .single()
       .then(({ data }) => setName((data?.name as string | undefined) ?? null))
   }, [teamId])
-  return name
+  return { name, setName }
 }
 
 export interface Pending { user_id: string; name: string }

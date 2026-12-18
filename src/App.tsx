@@ -47,7 +47,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
-  const teamName = useTeamName(teamId)
+  const { name: teamName, setName: setTeamName } = useTeamName(teamId)
   // 브라우저 탭 제목에 팀 이름을 붙임
   useEffect(() => {
     document.title = teamName ? `${teamName} · 팀 달력` : '팀 달력'
@@ -275,7 +275,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
       )}
 
       {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
-      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>

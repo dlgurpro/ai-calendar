@@ -10,6 +10,9 @@ interface Props {
   owner: boolean
   /** 팀장 또는 관리자: 가입 신청 승인·거절 가능 */
   canApprove: boolean
+  /** 지금 팀 이름과, 팀장이 바꿨을 때 화면에 반영하는 함수 */
+  teamName: string | null
+  onTeamRenamed: (name: string) => void
   /** 역할이 바뀐 뒤 목록을 다시 불러오라고 알림 */
   onChanged: () => void
   onApprove: (id: string) => void
@@ -29,7 +32,7 @@ const tempPassword = () => {
 const copyText = async (t: string) => navigator.clipboard.writeText(t)
 
 /** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만), 내 비밀번호 변경. Supabase 모드 전용 */
-export function InviteModal({ pending, owner, canApprove, onChanged, onApprove, onReject, onClose }: Props) {
+export function InviteModal({ pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
   const link = window.location.origin
 
@@ -80,11 +83,51 @@ export function InviteModal({ pending, owner, canApprove, onChanged, onApprove, 
           </ul>
         )}
 
+        {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
         {owner && <ManageRoles onChanged={onChanged} />}
         {owner && <ResetPasswords />}
         <ChangePassword />
       </div>
     </div>
+  )
+}
+
+/** 팀장 전용: 팀 이름 바꾸기 */
+function TeamNameEdit({ current, onRenamed }: { current: string; onRenamed: (name: string) => void }) {
+  const [v, setV] = useState(current)
+  const [msg, setMsg] = useState('')
+  const [ok, setOk] = useState(false)
+  useEffect(() => setV(current), [current])
+
+  const save = async () => {
+    const nm = v.trim()
+    if (!nm || nm === current) return
+    setMsg('')
+    setOk(false)
+    const { error } = await supabase!.rpc('rename_team', { new_name: nm })
+    if (error) return setMsg(error.message.includes('too long') ? '팀 이름은 30자까지 쓸 수 있어요.' : '팀 이름을 바꾸지 못했어요: ' + error.message)
+    onRenamed(nm)
+    setOk(true)
+  }
+
+  return (
+    <>
+      <h3 className="mb-2 mt-5 text-sm font-bold">팀 이름</h3>
+      <div className="flex gap-2">
+        <input
+          value={v}
+          maxLength={30}
+          onChange={(e) => (setV(e.target.value), setOk(false))}
+          onKeyDown={(e) => e.key === 'Enter' && save()}
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600"
+        />
+        <button onClick={save} disabled={!v.trim() || v.trim() === current} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
+          저장
+        </button>
+      </div>
+      {msg && <p className="mt-1.5 text-xs text-rose-500">{msg}</p>}
+      {ok && <p className="mt-1.5 text-xs font-medium text-brand-600">팀 이름을 바꿨어요.</p>}
+    </>
   )
 }
 
