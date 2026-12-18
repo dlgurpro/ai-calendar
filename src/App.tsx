@@ -86,6 +86,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const [query, setQuery] = useState('')
   const [boardAll, setBoardAll] = useState(true)
   const [drawer, setDrawer] = useState(false)
+  const [calFold, setCalFold] = useState(false) // 폰 월간: 목록을 내리면 달력을 한 주로 접음
   const [modal, setModal] = useState<ModalTarget | null>(null)
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
 
@@ -227,9 +228,9 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
               </div>
             ) : (
               <div className="flex h-full flex-col">
-                <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} />
+                <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} collapsed={calFold} />
                 <div className="flex min-h-0 flex-1 flex-col border-t border-line dark:border-neutral-700">
-                  <MonthList cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onOpen={open} onToggle={toggle} onCreate={create} />
+                  <MonthList cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onOpen={open} onToggle={toggle} onCreate={create} onScrolled={setCalFold} />
                 </div>
               </div>
             )

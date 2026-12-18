@@ -8,13 +8,16 @@ interface Props {
   today: string
   items: Schedule[]
   onSelect: (d: string) => void
+  /** 아래 목록을 스크롤하는 중이면 선택한 주 한 줄만 남기고 접는다 */
+  collapsed?: boolean
 }
 
 /** 스마트폰용 미니 달력: 날짜 아래 카테고리별 컬러 점 */
-export function MobileCalendar({ cursor, selected, today, items, onSelect }: Props) {
+export function MobileCalendar({ cursor, selected, today, items, onSelect, collapsed = false }: Props) {
   const { labelOf } = useLabels()
   const weeks = monthGrid(cursor).filter((w, i) => i < 5 || monthOf(w[0]) === monthOf(cursor))
   const cur = monthOf(cursor)
+  const selWeek = Math.max(0, weeks.findIndex((w) => w.includes(selected)))
   return (
     <div className="px-2 pb-1">
       <div className="grid grid-cols-7 pb-0.5 text-center text-[11px] font-medium text-slate-400">
@@ -24,12 +27,17 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-y-0.5">
-        {weeks.flat().map((d, i) => {
+      {weeks.map((week, wi) => (
+        <div
+          key={week[0]}
+          style={{ height: collapsed && wi !== selWeek ? 0 : 29 }}
+          className="grid grid-cols-7 overflow-hidden transition-[height] duration-200"
+        >
+        {week.map((d, i) => {
           const cats = [...new Set(items.filter((s) => s.start_date <= d && s.end_date >= d).map((s) => s.category))]
           const isSel = d === selected
           const isToday = d === today
-          const dow = i % 7
+          const dow = i
           return (
             <button
               key={d}
@@ -59,7 +67,8 @@ export function MobileCalendar({ cursor, selected, today, items, onSelect }: Pro
             </button>
           )
         })}
-      </div>
+        </div>
+      ))}
     </div>
   )
 }
