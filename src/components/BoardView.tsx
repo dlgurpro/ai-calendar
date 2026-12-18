@@ -146,19 +146,6 @@ function Card({
         <span className={`rounded-[4px] border bg-white px-1.5 py-px text-xs dark:bg-transparent ${label.style.chip}`}>{label.name}</span>
       </div>
 
-      {/* 담당자는 여러 명일 수 있어 줄바꿈해서 모두 보여줌 */}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-        {s.assignee_names.length > 0 ? (
-          s.assignee_names.map((n) => (
-            <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-200">
-              {n}
-            </span>
-          ))
-        ) : (
-          <span className="whitespace-nowrap rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
-        )}
-      </div>
-
       <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-500 dark:text-slate-400">
         {hasCheck(s) ? (
           <CheckBox
@@ -204,6 +191,19 @@ function Card({
             </button>
           </span>
         </span>
+      </div>
+
+      {/* 담당자는 여러 명일 수 있어 줄바꿈해서 모두 보여줌 */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-700">
+        {s.assignee_names.length > 0 ? (
+          s.assignee_names.map((n) => (
+            <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+              {n}
+            </span>
+          ))
+        ) : (
+          <span className="whitespace-nowrap rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
+        )}
       </div>
     </article>
   )
