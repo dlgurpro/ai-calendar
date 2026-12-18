@@ -135,6 +135,8 @@ export interface Pending { user_id: string; name: string }
 /** 가입 신청자 목록과 승인·거절 (팀장·관리자만 목록이 보임. Supabase 모드 전용) */
 export function usePending(teamId: string | null) {
   const [list, setList] = useState<Pending[]>([])
+  /** 목록을 한 번이라도 불러왔는가 (처음 빈 목록과 실제로 0건인 것을 구분) */
+  const [loaded, setLoaded] = useState(false)
   /** 내 역할. 팀장(owner)·관리자(admin)는 가입 신청을 승인·거절할 수 있고, 역할 변경은 팀장만 한다 */
   const [role, setRole] = useState<'owner' | 'admin' | 'member' | null>(null)
   const load = useCallback(async () => {
@@ -147,6 +149,7 @@ export function usePending(teamId: string | null) {
     }
     const { data } = await sb.from('team_members').select('user_id,display_name').eq('team_id', teamId).eq('status', 'pending').order('display_name')
     setList((data ?? []).map((r) => ({ user_id: r.user_id as string, name: r.display_name as string })))
+    setLoaded(true)
   }, [teamId])
   useEffect(() => {
     if (!supabase || !teamId) return
@@ -168,7 +171,7 @@ export function usePending(teamId: string | null) {
     await supabase!.rpc('reject_member', { member_user_id: id })
     load()
   }
-  return { list, owner: role === 'owner', canApprove: role === 'owner' || role === 'admin', approve, reject, reload: load }
+  return { list, owner: role === 'owner', canApprove: role === 'owner' || role === 'admin', loaded, approve, reject, reload: load }
 }
 
 const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']

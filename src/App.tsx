@@ -18,6 +18,7 @@ import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
 import { InviteModal } from './components/InviteModal'
 import { ProfileModal } from './components/ProfileModal'
+import { JoinToast } from './components/JoinToast'
 import { useMedia } from './components/common'
 import { useSwipe } from './lib/useSwipe'
 
@@ -48,10 +49,11 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
   const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
   const { name: teamName, setName: setTeamName } = useTeamName(teamId)
-  // 브라우저 탭 제목에 팀 이름을 붙임
+  // 브라우저 탭 제목에 팀 이름을 붙이고, 승인할 가입 신청이 있으면 앞에 (건수)를 붙임
+  const waiting = pending.canApprove ? pending.list.length : 0
   useEffect(() => {
-    document.title = teamName ? `${teamName} · 팀 달력` : '팀 달력'
-  }, [teamName])
+    document.title = `${waiting ? `(${waiting}) ` : ''}${teamName ? `${teamName} · 팀 달력` : '팀 달력'}`
+  }, [teamName, waiting])
   const today = todayStr()
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -274,6 +276,7 @@ function Main({ teamId, onSignOut }: { teamId: string | null; onSignOut?: () => 
         />
       )}
 
+      {teamId && <JoinToast enabled={pending.canApprove} loaded={pending.loaded} list={pending.list} onOpen={() => setInviteOpen(true)} />}
       {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
