@@ -149,6 +149,18 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
     setMsg('')
     setBusy(true)
     if (signup) {
+      // 가입 코드를 먼저 확인한다. 틀리면 계정을 만들지 않고 다시 입력하게 한다
+      const { data: ok, error: codeErr } = await sb.rpc('check_join_code', { code_in: code })
+      if (codeErr) {
+        setMsg(codeErr.message)
+        setBusy(false)
+        return
+      }
+      if (ok !== true) {
+        setMsg('가입 코드가 맞지 않아요. 코드를 확인한 뒤 다시 입력해 주세요.')
+        setBusy(false)
+        return
+      }
       const { error, data } = await sb.auth.signUp({ email: email.trim(), password: pw, options: { data: { full_name: name.trim(), join_code: code.trim().toUpperCase() } } })
       if (error) setMsg(KO_ERROR[error.message] ?? error.message)
       else if (data.user && data.user.identities?.length === 0) setMsg('이미 가입된 이메일이에요. 로그인해 주세요.')

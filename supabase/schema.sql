@@ -548,6 +548,19 @@ begin
   return 'ok';
 end $$;
 
+-- 가입 코드가 맞는지만 확인한다 (true / false). 가입 화면이 계정을 만들기 '전에' 부른다. 로그인하지 않은 사람도 부를 수 있다.
+--   · 맞는 팀이 있는지만 알려 주고, 팀 이름이나 다른 정보는 돌려주지 않는다. 틀린 코드면 화면이 계정을 만들지 않고 다시 입력하게 한다.
+--   · 화면을 거치지 않는 요청까지 막는 건 아래 훅(hook_before_user_created)의 일이다.
+create or replace function public.check_join_code(code_in text)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (
+    select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id
+     where tc.code = upper(btrim(coalesce(code_in, ''))) and not t.is_public
+  );
+$$;
+revoke execute on function public.check_join_code(text) from public;
+grant execute on function public.check_join_code(text) to anon, authenticated;
+
 -- 가입 직전 검사(Before User Created 훅): 가입 요청에 담긴 가입 코드가 맞아야 계정이 만들어진다.
 --   · 코드는 가입 요청의 user_metadata.join_code 로 온다. 틀리거나 없으면 가입을 거절한다.
 --   · 운영자가 한 명도 없는 처음에는 코드 없이 가입할 수 있다. (최고 운영자 계정을 만들기 위해서)
