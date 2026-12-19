@@ -392,7 +392,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           onClose={() => setBriefOpen(false)}
         />
       )}
-      {operatorOpen && <OperatorModal isOp={isOp} isRoot={isRoot} onClose={() => setOperatorOpen(false)} />}
+      {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}

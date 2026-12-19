@@ -516,59 +516,6 @@ begin
   delete from public.app_admins where user_id = target_user;
 end $$;
 
--- 최고 운영자인가? (둘러보기 팀의 가상 팀원 프로필을 고치는 일은 최고 운영자만 한다)
-create or replace function public.is_root_operator()
-returns boolean language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.app_admins where user_id = auth.uid() and is_root)
-$$;
-revoke execute on function public.is_root_operator() from public, anon;
-grant execute on function public.is_root_operator() to authenticated;
-
--- 이 폴더(계정 id)가 둘러보기 팀의 가상 팀원이고 호출한 사람이 최고 운영자인가? (프로필 사진 저장 공간 규칙에서 쓴다)
-create or replace function public.can_edit_browse_avatar(folder text)
-returns boolean language sql security definer stable set search_path = public as $$
-  select public.is_root_operator() and exists (
-    select 1 from public.team_members m join public.teams t on t.id = m.team_id
-     where t.is_public and m.user_id::text = folder)
-$$;
-revoke execute on function public.can_edit_browse_avatar(text) from public, anon;
-grant execute on function public.can_edit_browse_avatar(text) to authenticated;
-
--- 둘러보기 팀의 가상 팀원(홍길동)의 이름·직급·사진: 최고 운영자만 본다. 이 가상 팀원은 로그인할 수 없는 계정이라 운영자 도구에서 대신 고친다.
-create or replace function public.browse_member_admin()
-returns table (user_id uuid, display_name text, job_title text, avatar_url text)
-language sql security definer stable set search_path = public as $$
-  select m.user_id, m.display_name, m.job_title, m.avatar_url
-    from public.team_members m join public.teams t on t.id = m.team_id
-   where t.is_public and m.status = 'approved' and public.is_root_operator()
-   order by m.display_name limit 1;
-$$;
-revoke execute on function public.browse_member_admin() from public, anon;
-grant execute on function public.browse_member_admin() to authenticated;
-
--- 둘러보기 팀의 가상 팀원 프로필 수정: 최고 운영자만. 실제 팀의 사용자 정보는 고칠 수 없다.
---   · 이름은 비울 수 없고 20자까지, 직급은 20자까지(비우면 없어짐), 사진 주소는 null(지움)이거나 그 팀원의 사진 폴더의 파일이어야 한다.
-create or replace function public.update_browse_member(new_name text, new_job_title text, new_avatar_url text)
-returns void language plpgsql security definer set search_path = public as $$
-declare hid uuid; nm text := btrim(coalesce(new_name, '')); jt text := nullif(btrim(coalesce(new_job_title, '')), '');
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  if not public.is_root_operator() then raise exception 'not allowed'; end if;
-  select m.user_id into hid from public.team_members m join public.teams t on t.id = m.team_id
-   where t.is_public and m.status = 'approved' order by m.display_name limit 1;
-  if hid is null then raise exception 'no browse member'; end if;
-  if nm = '' then raise exception 'name is empty'; end if;
-  if char_length(nm) > 20 then raise exception 'name too long'; end if;
-  if char_length(coalesce(jt, '')) > 20 then raise exception 'title too long'; end if;
-  if new_avatar_url is not null and (char_length(new_avatar_url) > 500 or position('/avatar-images/' || hid::text || '/' in new_avatar_url) = 0) then
-    raise exception 'invalid avatar url';
-  end if;
-  update public.team_members set display_name = nm, job_title = jt, avatar_url = new_avatar_url
-   where user_id = hid and team_id in (select id from public.teams where is_public);
-end $$;
-revoke execute on function public.update_browse_member(text, text, text) from public, anon;
-grant execute on function public.update_browse_member(text, text, text) to authenticated;
-
 -- 가입 코드로 팀 찾기: 틀린 코드를 연달아 넣으면(10분에 5번) 잠깐 막는다. 맞으면 팀 id, 틀리면 null.
 --   틀린 시도를 기록해야 하므로 틀렸을 때는 오류를 내지 않고 null 을 돌려준다.(오류를 내면 기록도 함께 취소된다)
 create or replace function public.join_code_team(code_in text)
@@ -971,7 +918,6 @@ end $$;
 -- ---------------------------------------------------------------------
 -- 6-2. 프로필 사진 저장 공간 (Supabase Storage)
 --    · avatar-images 저장 공간(bucket)에 사진을 올린다. 파일은 내 계정 id 폴더 안에만 올리고 지울 수 있다. (예: <내 id>/avatar.jpg)
---      예외: 최고 운영자는 둘러보기 팀의 가상 팀원(홍길동) 폴더에도 올리고 지울 수 있다(can_edit_browse_avatar).
 --    · 사진 주소를 아는 사람은 누구나 볼 수 있다(공개 저장 공간). 사진만 공개되고 팀원 목록은 열리지 않는다.
 --    · 파일 크기는 100KB 까지, 형식은 jpg·png·webp 로 제한한다. (앱이 올리기 전에 동그라미 안쪽만 잘라 최대 320×320 으로 줄이고 100KB 미만으로 맞춘다)
 --    · Supabase 가 아닌 곳에는 storage 스키마가 없으므로 오류가 나도 건너뛴다.
@@ -985,14 +931,14 @@ do $$ begin
   create policy avatar_images_select on storage.objects for select using (bucket_id = 'avatar-images');
   drop policy if exists avatar_images_insert on storage.objects;
   create policy avatar_images_insert on storage.objects for insert to authenticated
-    with check (bucket_id = 'avatar-images' and ((storage.foldername(name))[1] = auth.uid()::text or public.can_edit_browse_avatar((storage.foldername(name))[1])));
+    with check (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
   drop policy if exists avatar_images_update on storage.objects;
   create policy avatar_images_update on storage.objects for update to authenticated
-    using (bucket_id = 'avatar-images' and ((storage.foldername(name))[1] = auth.uid()::text or public.can_edit_browse_avatar((storage.foldername(name))[1])))
-    with check (bucket_id = 'avatar-images' and ((storage.foldername(name))[1] = auth.uid()::text or public.can_edit_browse_avatar((storage.foldername(name))[1])));   -- 같은 이름으로 덮어쓸 때도 내 폴더인지 확인
+    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text)
+    with check (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);   -- 같은 이름으로 덮어쓸 때도 내 폴더인지 확인
   drop policy if exists avatar_images_delete on storage.objects;
   create policy avatar_images_delete on storage.objects for delete to authenticated
-    using (bucket_id = 'avatar-images' and ((storage.foldername(name))[1] = auth.uid()::text or public.can_edit_browse_avatar((storage.foldername(name))[1])));
+    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
 exception when undefined_table or invalid_schema_name or insufficient_privilege then null;
 end $$;
 
