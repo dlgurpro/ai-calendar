@@ -4,6 +4,11 @@
 --        여러 번 실행해도 안전하게 작성되어 있다. (if not exists / drop … if exists / or replace)
 --        스키마를 고친 뒤에는 이미 만든 DB 에서 이 파일을 다시 실행해야 반영된다.
 --
+--        ⚠ 새 DB 를 만드는 파일이다. 예전 구조(담당자 이름 컬럼 assignee_names, 초대 코드 등)를 새 구조로
+--        옮겨 주는 마이그레이션은 들어 있지 않다. 예전 테이블이 남아 있는 DB 에서는 테이블이 이미 있다고
+--        건너뛰어 새 컬럼이 생기지 않으므로, 데이터를 버려도 되면 아래 테이블을 지우고 다시 실행한다:
+--          drop table if exists public.schedules, public.labels, public.team_members, public.teams cascade;
+--
 -- 구성
 --   1. 팀            teams
 --   2. 팀원          team_members  (가입 신청·승인 상태 포함)
@@ -25,12 +30,10 @@ create extension if not exists "pgcrypto";
 create table if not exists public.teams (
   id uuid primary key default gen_random_uuid(),
   name text not null,                 -- 팀 이름
-  -- 예전 '초대 코드 참여' 방식에서 쓰던 값. 지금은 쓰지 않지만 기존 DB 와의 호환을 위해 남겨 둠
-  invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 8),
+  -- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둘지. 기본은 꺼져 있고(false) 켜는 법은 5번 맨 아래 참고
+  is_public boolean not null default false,
   created_at timestamptz not null default now()
 );
--- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둘지. 기본은 꺼져 있고(false) 팀장이 직접 켠다. 5번 맨 아래 참고
-alter table public.teams add column if not exists is_public boolean not null default false;
 
 
 -- ---------------------------------------------------------------------
@@ -43,23 +46,14 @@ create table if not exists public.team_members (
   team_id uuid not null references public.teams(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,  -- Supabase 로그인 계정
   display_name text not null,         -- 팀원에게 보이는 이름 (가입할 때 입력한 이름)
+  avatar_url text,                    -- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
   role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 관리자(가입 승인·거절 가능), member = 일반 팀원
+  -- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능
+  status text not null default 'approved' check (status in ('pending', 'approved')),
   color text,                         -- (예약) 팀원별 색. 지금은 쓰지 않음
   primary key (team_id, user_id)
 );
 
--- 이미 만들어 둔 DB 를 위해: 허용하는 역할에 'admin'(관리자)을 추가한다. (여러 번 실행해도 안전)
-alter table public.team_members drop constraint if exists team_members_role_check;
-alter table public.team_members add constraint team_members_role_check check (role in ('owner', 'admin', 'member'));
-
--- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
-alter table public.team_members add column if not exists avatar_url text;
-
--- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능
--- 이 컬럼을 추가하기 전부터 있던 팀원은 기본값 때문에 모두 approved 가 된다.
-alter table public.team_members add column if not exists status text not null default 'approved';
-alter table public.team_members drop constraint if exists team_members_status_check;
-alter table public.team_members add constraint team_members_status_check check (status in ('pending', 'approved'));
 
 
 -- ---------------------------------------------------------------------
@@ -85,35 +79,6 @@ create table if not exists public.schedules (
   updated_at timestamptz not null default now(),                 -- 트리거가 수정할 때마다 갱신
   check (end_date >= start_date)                -- 종료일이 시작일보다 빠를 수 없음
 );
-
--- [마이그레이션] 예전 버전 DB 에 이미 schedules 가 있는 경우를 위한 보정. 새 DB 에서는 아무 일도 안 한다.
--- category 를 팀이 만든 업무 종류(라벨) id 로 쓰기 위해, 예전의 고정 값 제약을 없앤다.
-alter table public.schedules drop constraint if exists schedules_category_check;
--- status 컬럼이 없던 예전 DB 에 추가하고, 이미 완료된 일정은 'done' 으로 맞춘다.
-alter table public.schedules
-  add column if not exists status text not null default 'todo'
-  check (status in ('todo', 'in_progress', 'done'));
-update public.schedules set status = 'done' where is_completed and status <> 'done';
-
--- [마이그레이션] 담당자를 이름(assignee_names)이 아니라 계정 id(assignee_ids)로 저장하도록 바뀌었다.
---   · assignee_ids 열을 추가하고, 예전 이름을 같은 팀의 팀원 이름과 맞춰서 id 로 옮긴다.
---   · 팀원 이름과 맞지 않는 이름(팀을 떠났거나 직접 적은 이름)은 옮길 수 없어서 담당자 없음이 된다.
---   · 옮긴 직후 예전 assignee_names 열을 지운다 (앱은 더 이상 쓰지 않는다). 지우면 되돌릴 수 없다.
---   · 여러 번 실행해도 안전하다. (이미 id 가 들어 있는 일정은 건드리지 않고, 열이 없으면 아무 일도 안 한다)
-alter table public.schedules add column if not exists assignee_ids uuid[] not null default '{}';
-do $$
-begin
-  if exists (select 1 from information_schema.columns
-             where table_schema = 'public' and table_name = 'schedules' and column_name = 'assignee_names') then
-    update public.schedules s
-       set assignee_ids = coalesce((
-             select array_agg(m.user_id) from public.team_members m
-              where m.team_id = s.team_id and m.display_name = any (s.assignee_names)
-           ), '{}')
-     where cardinality(s.assignee_ids) = 0 and cardinality(s.assignee_names) > 0;
-    alter table public.schedules drop column assignee_names;
-  end if;
-end $$;
 
 -- 달력에서 '이 팀의 이 기간 일정'을 빨리 찾기 위한 색인
 create index if not exists schedules_team_date_idx on public.schedules (team_id, start_date, end_date);
@@ -310,12 +275,6 @@ create policy labels_public_select on public.labels for select to anon using (pu
 --   없으므로, 가입·승인은 반드시 이 함수들을 거치고 함수 안에서 권한을 검사한다.
 --   이름은 클라이언트가 보내지 않고 서버가 계정 정보에서 직접 꺼내므로 위조할 수 없다.
 -- ---------------------------------------------------------------------
-
--- 예전 방식(초대 코드 참여)의 함수 정리. 시그니처가 다르면 or replace 로 덮어쓸 수 없어서 먼저 지운다.
-drop function if exists public.create_team(text, text);
-drop function if exists public.join_team(text, text);
-drop function if exists public.join_team(text);
-drop function if exists public.reset_invite_code();
 
 -- 내 계정의 표시 이름과 사진 주소를 돌려준다.
 -- 이름: 가입할 때 넣은 이름(full_name) → 소셜 로그인이 주는 이름 → 이메일 앞부분 → '이름 없음' 순서로 사용

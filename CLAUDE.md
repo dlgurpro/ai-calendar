@@ -33,7 +33,7 @@ React + Vite + TypeScript + Tailwind + Supabase 로 만든 팀 공유 캘린더 
 - **업무 종류는 팀별 라벨**: 색은 라벨(`labels` 테이블, `src/lib/types.ts` 의 `DEFAULT_LABELS`)이 정한다. `schedules.category` 에는 라벨 id 가 들어간다. 기본 id `deadline`·`work`·`leave`·`etc` 는 기존 데이터와 호환되므로 바꾸지 않는다. `etc`(기타)는 삭제 불가이고, 라벨을 지우면 그 일정은 `etc` 로 옮겨진다.
 - **라벨 유형이 동작을 정한다**: `task`(체크박스·D-day·보드 기본 표시), `leave`(부재자 목록, 시간 없으면 종일), `normal`. 종류 이름으로 `category === 'deadline'` 같은 비교를 하지 말고 `useLabels().kindOf()` 를 쓴다.
 - **Tailwind 클래스는 문자열을 통째로 적는다**: 라벨 색(`COLORS`)처럼 `bg-${color}-500` 형태로 조립하면 빌드에서 사라진다.
-- **스키마를 바꾸면**: `supabase/schema.sql` 을 수정하고, 이미 만든 DB 는 SQL Editor 에서 다시 실행해야 한다는 걸 사용자에게 알린다. (재실행해도 안전하게 `if not exists` / `drop … if exists` 로 쓴다.)
+- **스키마를 바꾸면**: `supabase/schema.sql` 을 수정하고, 이미 만든 DB 는 SQL Editor 에서 다시 실행해야 한다는 걸 사용자에게 알린다. (재실행해도 안전하게 `if not exists` / `drop … if exists` 로 쓴다. 예전 구조를 옮겨 주는 마이그레이션은 두지 않는다 — 구조가 바뀌면 테이블을 지우고 다시 만든다는 걸 알린다.)
 - **월간 뷰 밀도**: 한 주 높이에 따라 글씨·막대 크기를 3단계로 줄이고(`MonthView.tsx` 의 `density`), 칸에 안 들어가는 일정은 `+N` 으로 접는다. 창이 작아져도 스크롤 없이 한 화면에 맞아야 한다(아주 낮은 창만 예외).
 - **자연어 파서**: `parseInput` 은 순수 함수로 유지한다(나중에 AI 서버 호출로 보강할 수 있게). 표현을 추가·수정하면 `scripts/parser-cases.ts` 에 케이스를 같이 추가한다. AI(Claude API) 연동은 비용 때문에 보류 중이며, 붙인다면 정규식 파서를 예비로 남기는 하이브리드로 한다.
 - **담당자 아바타(사진)는 추후 처리**: 지금 보드 카드는 담당자 이름만 글자로 보여준다. 사진·아바타는 사용자가 나중에 하기로 했으니 먼저 만들지 않는다.
