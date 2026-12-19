@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMyName } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { AvatarsProvider } from './components/Assignees'
+import { AboutModal } from './components/AboutModal'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
 import { TopBar, type CatFilter, type View } from './components/TopBar'
@@ -67,6 +68,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const pending = usePending(teamId)
   /** 운영자 권한 여부(팀과 별개). 운영자 또는 팀장에게 운영자 도구 버튼을 보여준다 */
   const [isOp, setIsOp] = useState(false)
@@ -268,6 +270,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         pendingCount={pending.canApprove ? pending.list.length : 0}
         onSignOut={onSignOut}
         onProfile={teamId && !guest ? () => setProfileOpen(true) : undefined}
+        onAbout={() => setAboutOpen(true)}
         guest={guest}
       />
 
@@ -386,6 +389,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         />
       )}
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
+      {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 

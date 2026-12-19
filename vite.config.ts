@@ -1,8 +1,25 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+
+/** git 에서 값을 읽는다. git 이 없거나(zip 으로 받음) 이력이 얕으면 빈 값 */
+const git = (cmd: string) => {
+  try {
+    return execSync('git ' + cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+/** 버전은 1.0.<커밋 개수>: 커밋할 때마다 자동으로 올라간다. git 정보를 못 읽으면 0 */
+const count = git('rev-list --count HEAD') || '0'
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(`1.0.${count}`),
+    __APP_COMMIT__: JSON.stringify(git('rev-parse --short HEAD')),
+    __APP_BUILT__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+  },
   plugins: [
     react(),
     VitePWA({

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarCheck2, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { APP_VERSION, COPYRIGHT } from '../lib/appInfo'
 import { OperatorPanel } from './OperatorPanel'
 
 /** Supabase 모드 전용: 이메일·비밀번호 로그인 → (첫 가입자) 팀 만들기 / (그 외) 가입 신청 후 팀장 승인 대기 → teamId 전달 */
@@ -277,6 +278,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         }}>
           {signup ? '이미 계정이 있어요' : '처음이에요 (회원가입)'}
         </button>
+        <p className="pt-1 text-center text-[11px] text-slate-300 dark:text-neutral-600">{COPYRIGHT} · v{APP_VERSION}</p>
         {signup && <p className="text-center text-xs text-slate-400">팀장에게 받은 가입 코드를 넣으면 그 팀에 가입 신청돼요. 팀장이 승인하면 사용할 수 있어요.</p>}
 
         {/* 소셜 로그인은 추후 제공: SHOW_SOCIAL 을 true 로 바꾸면 다시 보임 (지금은 숨김) */}

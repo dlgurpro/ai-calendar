@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, ShieldCheck, UserCircle2, UserPlus, Users, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Info, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, ShieldCheck, UserCircle2, UserPlus, Users, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -45,6 +45,8 @@ interface Props {
   onBriefing?: () => void
   /** 내 정보(이름·비밀번호) 수정 */
   onProfile?: () => void
+  /** 앱 정보(버전·저작권) 열기 */
+  onAbout?: () => void
   /** 지금 로그인한 사람: 이름과 역할(팀장·관리자·팀원), 운영자 여부. 월간·주간·칸반 모든 화면 위쪽에 보여준다 */
   me?: { name: string; jobTitle?: string | null; role: 'owner' | 'admin' | 'member'; operator: boolean; root: boolean } | null
 }
@@ -76,7 +78,7 @@ const VIEWS: [View, string][] = [
 ]
 
 /** 내 정보 버튼: 누르면 '내 정보 수정'과 '로그아웃'이 있는 작은 메뉴가 열린다. 폰에서 내 정보를 누르려다 로그아웃이 눌리는 일이 없게, 로그아웃은 메뉴 안에 둔다 */
-function AccountMenu({ onProfile, onSignOut }: { onProfile: () => void; onSignOut?: () => void }) {
+function AccountMenu({ onProfile, onSignOut, onAbout, guest }: { onProfile?: () => void; onSignOut?: () => void; onAbout?: () => void; guest?: boolean }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -93,21 +95,35 @@ function AccountMenu({ onProfile, onSignOut }: { onProfile: () => void; onSignOu
   const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-neutral-700'
   return (
     <div ref={box} className="relative">
-      <button onClick={() => setOpen(!open)} aria-label="내 계정" aria-expanded={open} data-tip={open ? undefined : '내 계정'} className={`grid h-7 w-7 place-items-center rounded-full text-slate-500 ${open ? 'bg-slate-200 dark:bg-neutral-600' : 'bg-slate-100 dark:bg-neutral-800'}`}>
+      <button onClick={() => setOpen(!open)} aria-label={guest ? '메뉴' : '내 계정'} aria-expanded={open} data-tip={open ? undefined : guest ? '메뉴' : '내 계정'} className={`grid h-7 w-7 place-items-center rounded-full text-slate-500 ${open ? 'bg-slate-200 dark:bg-neutral-600' : 'bg-slate-100 dark:bg-neutral-800'}`}>
         <UserCircle2 size={14} />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 w-40 rounded-xl bg-white p-1 shadow-xl ring-1 ring-black/10 dark:bg-neutral-800 dark:ring-white/10">
-          <button
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              onProfile()
-            }}
-            className={item}
-          >
-            <UserCircle2 size={15} /> 내 정보
-          </button>
+          {onProfile && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onProfile()
+              }}
+              className={item}
+            >
+              <UserCircle2 size={15} /> 내 정보
+            </button>
+          )}
+          {onAbout && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onAbout()
+              }}
+              className={item}
+            >
+              <Info size={15} /> 앱 정보
+            </button>
+          )}
           {onSignOut && (
             <button
               role="menuitem"
@@ -117,7 +133,7 @@ function AccountMenu({ onProfile, onSignOut }: { onProfile: () => void; onSignOu
               }}
               className={`${item} text-rose-500`}
             >
-              <LogOut size={15} /> 로그아웃
+              <LogOut size={15} /> {guest ? '로그인 화면으로' : '로그아웃'}
             </button>
           )}
         </div>
@@ -239,15 +255,7 @@ export function TopBar(p: Props) {
         <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
-        {p.onProfile ? (
-          <AccountMenu onProfile={p.onProfile} onSignOut={p.onSignOut} />
-        ) : (
-          p.onSignOut && (
-            <button onClick={p.onSignOut} aria-label={p.guest ? '로그인 화면으로' : '로그아웃'} data-tip={p.guest ? '로그인 화면으로' : '로그아웃'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
-              <LogOut size={14} />
-            </button>
-          )
-        )}
+        <AccountMenu onProfile={p.onProfile} onSignOut={p.onSignOut} onAbout={p.onAbout} guest={p.guest} />
         <button onClick={p.onDrawer} aria-label="사이드 패널" data-tip="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
           <PanelRight size={14} />
         </button>
