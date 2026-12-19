@@ -737,13 +737,34 @@ begin
   if not found then raise exception 'only the owner can change an approved member role'; end if;
 end $$;
 
--- 팀원 삭제(내보내기): 팀장만 가능. 행을 지우지 않고 status = 'left' 로 바꾼다(옛 일정의 담당자 이름이 계속 보이게).
---   · 팀장 자신은 내보낼 수 없다(팀장 넘기기를 먼저). 내보낸 사람의 담당 일정은 그대로 남고 바꾸는 건 팀장이 한다.
---   · 내보내진 사람은 다음에 앱을 열면 팀 선택 화면이 나와 다른 팀을 고르거나 새 팀을 만들 수 있다.
---   · handover_to 를 주면 내보내는 사람이 맡은 '완료되지 않은' 일정(할 일·진행 중)의 담당자를 그 사람으로 바꾼다
---     (그 사람이 이미 담당이면 중복 없이 한 번만). 완료된 지난 일정은 기록으로 남겨 이름을 그대로 둔다.
-drop function if exists public.remove_member(uuid);   -- 예전 모양(인자 1개)이 남아 있으면 호출이 모호해지므로 지운다
-create or replace function public.remove_member(member_user_id uuid, handover_to uuid default null)
+-- (안에서만 쓰는 함수) 일정 인계: 한 팀에서 from_user 가 맡은 '완료되지 않은'(할 일·진행 중) 일정의 담당자를 to_user 로 바꾼다.
+--   · to_user 가 이미 담당이면 중복 없이 한 번만 남는다. 완료된 지난 일정은 기록으로 남겨 이름을 그대로 둔다.
+--   · to_user 는 그 팀의 승인된 팀원이어야 한다. 바꾼 일정 수를 돌려준다.
+create or replace function public.handover_open_schedules(tid uuid, from_user uuid, to_user uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if to_user = from_user
+     or not exists (select 1 from public.team_members where team_id = tid and user_id = to_user and status = 'approved') then
+    raise exception 'invalid handover target';
+  end if;
+  update public.schedules
+     set assignee_ids = (select array_agg(distinct x) from unnest(array_remove(assignee_ids, from_user) || to_user) x)
+   where team_id = tid and from_user = any (assignee_ids) and status <> 'done';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.handover_open_schedules(uuid, uuid, uuid) from public, anon, authenticated;
+
+-- 퇴사 처리: 팀장만 가능. 승인된 팀원을 팀에서 뺀다. 행을 지우지 않고 status = 'left' 로 바꾼다(옛 일정의 담당자 이름이 계속 보이게).
+--   · 팀장 자신은 처리할 수 없다(팀장 넘기기를 먼저). 최고 운영자는 퇴사 처리할 수 없다.
+--   · 그 사람의 운영자 권한(app_admins)도 함께 해제한다. (팀 변경(move_member_out)은 운영자 권한을 그대로 둔다)
+--   · handover_to 를 주면 그 사람이 맡은 완료되지 않은 일정을 그 사람(승인된 팀원)에게 넘긴다. 안 주면 담당자가 그대로 남고
+--     나중에 팀원 관리 창의 '나간 팀원' 목록에서 넘길 수 있다(hand_over_schedules).
+--   · 처리된 사람은 다음에 앱을 열면 가입 코드 입력 화면이 나온다. 다시 들어오려면 새 가입 코드가 필요하다.
+drop function if exists public.remove_member(uuid);
+drop function if exists public.remove_member(uuid, uuid);
+create or replace function public.dismiss_member(member_user_id uuid, handover_to uuid default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare tid uuid;
 begin
@@ -752,17 +773,30 @@ begin
   select team_id into tid from public.team_members
     where user_id = member_user_id and status = 'approved' and role <> 'owner' and public.is_team_owner(team_id);
   if tid is null then raise exception 'only the owner can remove an approved member'; end if;
-  if handover_to is not null then
-    if handover_to = member_user_id
-       or not exists (select 1 from public.team_members where team_id = tid and user_id = handover_to and status = 'approved') then
-      raise exception 'invalid handover target';
-    end if;
-    update public.schedules
-       set assignee_ids = (select array_agg(distinct x) from unnest(array_remove(assignee_ids, member_user_id) || handover_to) x)
-     where team_id = tid and member_user_id = any (assignee_ids) and status <> 'done';
+  if exists (select 1 from public.app_admins where user_id = member_user_id and is_root) then
+    raise exception 'cannot dismiss the root operator';
   end if;
+  if handover_to is not null then perform public.handover_open_schedules(tid, member_user_id, handover_to); end if;
   update public.team_members set status = 'left', role = 'member' where team_id = tid and user_id = member_user_id;
+  delete from public.app_admins where user_id = member_user_id and not is_root;
 end $$;
+revoke execute on function public.dismiss_member(uuid, uuid) from public, anon;
+grant execute on function public.dismiss_member(uuid, uuid) to authenticated;
+
+-- 나간 팀원의 일정 인계: 팀장만 가능. 이미 팀을 나간(left) 사람이 맡은 완료되지 않은 일정을 팀원 한 명에게 한 번에 넘긴다.
+--   바꾼 일정 수를 돌려준다. (퇴사 처리·팀 변경 때 못 넘긴 일정을 나중에 넘기는 용도)
+create or replace function public.hand_over_schedules(from_user uuid, to_user uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select team_id into tid from public.team_members
+    where user_id = from_user and status = 'left' and public.is_team_owner(team_id);
+  if tid is null then raise exception 'only the owner can hand over a former member''s schedules'; end if;
+  return public.handover_open_schedules(tid, from_user, to_user);
+end $$;
+revoke execute on function public.hand_over_schedules(uuid, uuid) from public, anon;
+grant execute on function public.hand_over_schedules(uuid, uuid) to authenticated;
 
 -- 팀장 넘기기: 팀장만 가능. 승인된 팀원 한 명을 새 팀장으로 올리고, 지금 팀장은 일반 팀원이 된다.
 -- 팀장은 항상 한 명이다. 한 번에 처리하므로 팀장이 없는 순간은 생기지 않는다.

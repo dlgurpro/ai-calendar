@@ -87,6 +87,7 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
         {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
         {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
         {owner && <ManageRoles onChanged={onChanged} refresh={pending.length} />}
+        {owner && <LeftMembers onChanged={onChanged} refresh={pending.length} />}
         {owner && <ResetPasswords refresh={pending.length} />}
       </div>
     </div>
@@ -140,9 +141,11 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   const [me, setMe] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
-  /** 내보내기 확인 창: 그 사람이 맡은 미완료 일정 수(null = 세는 중)와 넘겨받을 사람 */
+  /** 퇴사 처리 확인 창: 그 사람이 맡은 미완료 일정 수(null = 세는 중)와 넘겨받을 사람 */
   const [open, setOpen] = useState<number | null>(null)
   const [to, setTo] = useState('')
+  /** 최고 운영자 계정 id (퇴사 처리 불가). 운영자 목록을 볼 수 있는 팀장만 알 수 있다 */
+  const [rootIds, setRootIds] = useState<string[]>([])
 
   const load = async () => {
     const sb = supabase!
@@ -150,12 +153,14 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
     setMe(u.user?.id ?? '')
     const { data } = await sb.from('team_members').select('user_id,display_name,role').eq('status', 'approved').order('display_name')
     setRows((data ?? []) as RoleRow[])
+    const { data: ops } = await sb.rpc('list_operators')
+    setRootIds(((ops ?? []) as { user_id: string; is_root: boolean }[]).filter((o) => o.is_root).map((o) => o.user_id))
   }
   useEffect(() => {
     load()
   }, [refresh])
 
-  /** 내보내기 확인 창을 열 때 그 사람의 미완료(할 일·진행 중) 일정 수를 센다 */
+  /** 퇴사 처리 확인 창을 열 때 그 사람의 미완료(할 일·진행 중) 일정 수를 센다 */
   const openRemove = async (uid: string) => {
     if (confirm === 'rm:' + uid) return setConfirm(null)
     setConfirm('rm:' + uid)
@@ -165,11 +170,11 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
     setOpen(count ?? 0)
   }
 
-  const run = async (fn: 'set_member_role' | 'transfer_owner' | 'remove_member', args: Record<string, string>) => {
+  const run = async (fn: 'set_member_role' | 'transfer_owner' | 'dismiss_member', args: Record<string, string>) => {
     setMsg('')
     const { error } = await supabase!.rpc(fn, args)
     setConfirm(null)
-    if (error) return setMsg('바꾸지 못했어요: ' + error.message)
+    if (error) return setMsg(error.message.includes('root operator') ? '최고 운영자는 퇴사 처리할 수 없어요.' : '바꾸지 못했어요: ' + error.message)
     await load()
     onChanged()
   }
@@ -178,7 +183,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   return (
     <>
       <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
-      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 내보내기는 팀장만 할 수 있어요.</p>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 퇴사 처리는 팀장만 할 수 있고, 팀장 본인은 먼저 팀장 넘기기를 해야 해요.</p>
       {others.length === 0 ? (
         <p className="text-xs text-slate-400">승인된 다른 팀원이 아직 없어요.</p>
       ) : (
@@ -197,20 +202,24 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                 <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
                   팀장 넘기기
                 </button>
-                <button onClick={() => openRemove(r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
-                  내보내기
-                </button>
+                {rootIds.includes(r.user_id) ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>
+                ) : (
+                  <button onClick={() => openRemove(r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
+                    퇴사 처리
+                  </button>
+                )}
               </div>
               {confirm === 'rm:' + r.user_id && (
                 <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
-                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀에서 내보낼까요? 계정은 그대로 남지만 더 이상 이 팀의 일정을 볼 수 없어요. 완료된 지난 일정에는 이름이 그대로 남아요.</p>
+                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 퇴사 처리할까요? 이 팀의 일정을 더 이상 볼 수 없고, 운영자 권한이 있으면 함께 해제돼요. 완료된 지난 일정에는 이름이 그대로 남아요.</p>
                   {open === null ? (
                     <p className="mt-2 text-slate-500">맡은 일정을 세는 중…</p>
                   ) : open > 0 ? (
                     <label className="mt-2 block text-slate-600 dark:text-neutral-300">
                       완료되지 않은 담당 일정 <b>{open}건</b>을 넘길 사람
                       <select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800">
-                        <option value="">넘기지 않음 (담당자 그대로)</option>
+                        <option value="">넘기지 않음 (나간 팀원 목록에서 나중에 넘기기)</option>
                         {rows.filter((x) => x.user_id !== r.user_id).map((x) => (
                           <option key={x.user_id} value={x.user_id}>
                             {x.display_name}
@@ -223,11 +232,11 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                     <p className="mt-2 text-slate-500">완료되지 않은 담당 일정은 없어요.</p>
                   )}
                   <div className="mt-2 flex gap-2">
-                    <button onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                    <button autoFocus onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                       취소
                     </button>
-                    <button onClick={() => run('remove_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
-                      팀에서 내보내기
+                    <button onClick={() => run('dismiss_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                      퇴사 처리
                     </button>
                   </div>
                 </div>
@@ -249,6 +258,73 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
           ))}
         </ul>
       )}
+      {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+    </>
+  )
+}
+
+/** 팀장 전용: 팀을 나간 사람(퇴사 처리·팀 변경) 중 완료되지 않은 담당 일정이 남은 사람을 보여 주고, 다른 팀원에게 한 번에 넘긴다.
+ *  일정을 모두 넘기면 목록에서 사라진다 */
+function LeftMembers({ onChanged, refresh }: { onChanged: () => void; refresh: number }) {
+  interface Gone { user_id: string; display_name: string; open: number }
+  const [gone, setGone] = useState<Gone[]>([])
+  const [members, setMembers] = useState<Member[]>([])
+  const [to, setTo] = useState<Record<string, string>>({})
+  const [msg, setMsg] = useState('')
+
+  const load = async () => {
+    const sb = supabase!
+    const { data: left } = await sb.from('team_members').select('user_id,display_name').eq('status', 'left')
+    const { data: appr } = await sb.from('team_members').select('user_id,display_name').eq('status', 'approved').order('display_name')
+    setMembers((appr ?? []) as Member[])
+    const ids = ((left ?? []) as Member[]).map((l) => l.user_id)
+    if (ids.length === 0) return setGone([])
+    const { data: sch } = await sb.from('schedules').select('assignee_ids').neq('status', 'done').overlaps('assignee_ids', ids)
+    const count: Record<string, number> = {}
+    for (const r of (sch ?? []) as { assignee_ids: string[] }[]) for (const a of r.assignee_ids) if (ids.includes(a)) count[a] = (count[a] ?? 0) + 1
+    setGone(((left ?? []) as Member[]).filter((l) => count[l.user_id]).map((l) => ({ ...l, open: count[l.user_id] })))
+  }
+  useEffect(() => {
+    load()
+  }, [refresh])
+
+  const hand = async (g: Gone) => {
+    const target = to[g.user_id]
+    if (!target) return
+    setMsg('')
+    const { error } = await supabase!.rpc('hand_over_schedules', { from_user: g.user_id, to_user: target })
+    if (error) return setMsg('넘기지 못했어요: ' + error.message)
+    await load()
+    onChanged()
+  }
+
+  if (gone.length === 0) return null
+  return (
+    <>
+      <h3 className="mb-1 mt-5 text-sm font-bold">나간 팀원 <span className="rounded-full bg-slate-100 px-1.5 text-xs font-medium text-slate-500 dark:bg-neutral-700">{gone.length}</span></h3>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">팀을 나갔는데 완료되지 않은 담당 일정이 남아 있는 사람이에요. 다른 팀원에게 넘기면 목록에서 사라져요.</p>
+      <ul className="space-y-2">
+        {gone.map((g) => (
+          <li key={g.user_id} className="rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
+            <p className="text-sm font-medium">
+              {g.display_name} <span className="text-xs font-normal text-slate-400">미완료 일정 {g.open}건</span>
+            </p>
+            <div className="mt-1.5 flex gap-2">
+              <select value={to[g.user_id] ?? ''} onChange={(e) => setTo({ ...to, [g.user_id]: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800">
+                <option value="">넘길 사람 선택</option>
+                {members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.display_name}
+                  </option>
+                ))}
+              </select>
+              <button onClick={() => hand(g)} disabled={!to[g.user_id]} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
+                넘기기
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
       {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
     </>
   )
