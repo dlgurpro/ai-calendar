@@ -311,7 +311,7 @@ create policy labels_public_select on public.labels for select to anon using (pu
 --     ① 이메일+비밀번호로 가입한다. 확인 메일은 보내지 않는다.
 --        (Supabase 대시보드 Authentication → Sign In / Providers → Email 의 'Confirm email' 을 꺼 둔다)
 --     ② 로그인한 사람이 아직 어느 팀에도 없으면 팀 목록(list_teams)에서 팀을 고르거나 새 팀을 만든다.
---        · 새 팀: create_team 으로 만든 사람이 팀장(owner)이 되고 바로 승인 상태가 된다. 누구나 만들 수 있다.
+--        · 새 팀: 운영자(app_admins)만 create_team 으로 만든다. 팀장은 정하지 않고, 처음 가입 신청한 사람이 팀장이 된다.
 --        · 기존 팀: request_join 으로 '승인 대기(pending)'가 된다. 이 상태로는 팀 데이터를 못 본다.
 --     ③ 팀장이 approve_member 로 승인하면 'approved' 가 되어 쓸 수 있다. reject_member 는 신청을 지운다.
 --     ④ 팀을 옮기려면 leave_team 으로 지금 팀을 떠난 뒤(②로 돌아감) 다른 팀을 고른다.
@@ -371,19 +371,32 @@ returns boolean language sql security definer stable set search_path = public as
   select exists (select 1 from public.team_members where user_id = auth.uid() and status <> 'left');
 $$;
 
--- 팀 만들기: 어느 팀에도 속하지 않은 로그인한 사람이면 누구나 가능하다. → 만든 사람이 팀장(owner)이 되고 바로 승인 상태가 된다.
+-- 운영자: 팀을 만들 수 있는 유일한 계정(들). 팀원이 아니라서 어느 팀의 일정·팀원도 보거나 고치지 못한다.
+--   · 앱에서는 등록하지 않고 SQL Editor 에서만 등록한다 (이메일은 이 SQL 에만 적고 코드에는 넣지 않는다):
+--       insert into public.app_admins (user_id) select id from auth.users where email = '운영자@이메일';
+--   · 이메일이 아니라 계정 id 로 저장하므로, 나중에 같은 이메일로 다시 가입해도 운영자가 되지 않는다.
+--   · 접근 제한(RLS)을 켜고 정책을 만들지 않아 앱(API)에서는 이 테이블을 읽거나 쓸 수 없다. 확인은 is_app_admin() 으로만 한다.
+create table if not exists public.app_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table public.app_admins enable row level security;
+
+create or replace function public.is_app_admin()
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.app_admins where user_id = auth.uid())
+$$;
+
+-- 팀 만들기: 운영자만 가능하다. 팀만 만들고 만든 사람(운영자)은 팀원이 되지 않는다.
+--   팀장은 따로 지정하지 않는다. 팀원이 가입 신청을 하면 처음 신청한 사람이 팀장이 되고, 이후 팀장 넘기기로 바꿀 수 있다.
 create or replace function public.create_team(team_name text)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid; p record; nm text := btrim(coalesce(team_name, ''));
+declare tid uuid; nm text := btrim(coalesce(team_name, ''));
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;  -- 로그인 안 한 요청은 거절
+  if not public.is_app_admin() then raise exception 'only the operator can create teams'; end if;
   if nm = '' then raise exception 'name is empty'; end if;
   if char_length(nm) > 30 then raise exception 'name too long'; end if;
-  if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
-  select * into p from public.auth_profile();
   insert into public.teams (name) values (nm) returning id into tid;
-  insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
-    values (tid, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved');
   return tid;
 end $$;
 
@@ -396,6 +409,7 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if not exists (select 1 from public.teams where id = target_team) then raise exception 'no such team'; end if;
   if exists (select 1 from public.teams where id = target_team and is_public) then raise exception 'the browse team cannot be joined'; end if;
+  if public.is_app_admin() then raise exception 'the operator cannot join a team'; end if;
   if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
   -- 승인해 줄 사람이 아무도 없는 팀(기본 팀처럼 처음 만들어 둔 빈 팀)에는 처음 들어온 사람이 바로 팀장이 된다

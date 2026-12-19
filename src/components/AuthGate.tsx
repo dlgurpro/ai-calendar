@@ -11,6 +11,8 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
   const [state, setState] = useState<'loading' | 'approved' | 'pending' | 'choose'>('loading')
   const [teamId, setTeamId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  /** 운영자(팀을 만드는 전용 계정)인지. null = 확인 중 */
+  const [op, setOp] = useState<boolean | null>(null)
   const sb = supabase!
 
   useEffect(() => {
@@ -37,6 +39,12 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     } else {
       setState('choose')
     }
+  }, [uid, sb])
+
+  useEffect(() => {
+    setOp(null)
+    if (!uid) return
+    sb.rpc('is_app_admin').then(({ data }) => setOp(data === true))
   }, [uid, sb])
 
   useEffect(() => {
@@ -88,8 +96,10 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
   if (!uid && guestTeam) return <>{children(guestTeam, () => setGuestTeam(null), true)}</>
   if (!uid) return <Login onBrowse={browse} />
   if (error) return <Notice title="문제가 생겼어요" body={error} />
+  if (op === null) return null
+  if (op) return <OperatorHome />
   if (state === 'loading') return null
-  if (state === 'choose') return <TeamChoose onJoined={check} onCreated={(id) => (setTeamId(id), setState('approved'))} />
+  if (state === 'choose') return <TeamChoose onJoined={check} />
   if (state === 'pending')
     return (
       <Notice
@@ -205,9 +215,8 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
 interface TeamRow { id: string; code: string; name: string; member_count: number }
 
 /** 어느 팀에도 속하지 않은 로그인한 사람: 있는 팀 중에서 골라 가입 신청하거나, 새 팀을 만들어 팀장이 된다 */
-function TeamChoose({ onJoined, onCreated }: { onJoined: () => void; onCreated: (id: string) => void }) {
+function TeamChoose({ onJoined }: { onJoined: () => void }) {
   const [teams, setTeams] = useState<TeamRow[] | null>(null)
-  const [team, setTeam] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -224,21 +233,13 @@ function TeamChoose({ onJoined, onCreated }: { onJoined: () => void; onCreated: 
     if (error) setMsg(error.message)
     else onJoined()
   }
-  const create = async () => {
-    setBusy(true)
-    setMsg('')
-    const { data, error } = await supabase!.rpc('create_team', { team_name: team })
-    setBusy(false)
-    if (error) setMsg(error.message)
-    else onCreated(data as string)
-  }
   return (
     <div className={card}>
       <h1 className="mb-1 text-lg font-bold">팀 선택</h1>
-      <p className="mb-3 text-xs text-slate-400">함께 쓸 팀을 골라 가입 신청하세요. 팀장이 승인하면 사용할 수 있어요.</p>
+      <p className="mb-3 text-xs text-slate-400">함께 쓸 팀을 골라 가입 신청하세요. 팀장이 승인하면 사용할 수 있어요. (승인할 팀원이 아직 없는 팀은 처음 신청한 사람이 팀장이 돼요.)</p>
       <ul className="max-h-60 space-y-1.5 overflow-y-auto">
         {teams === null && <li className="py-3 text-center text-xs text-slate-400">불러오는 중…</li>}
-        {teams?.length === 0 && <li className="py-3 text-center text-xs text-slate-400">아직 만들어진 팀이 없어요. 아래에서 새 팀을 만들어 보세요.</li>}
+        {teams?.length === 0 && <li className="py-3 text-center text-xs text-slate-400">아직 만들어진 팀이 없어요. 운영자가 팀을 만들면 여기에 나타나요.</li>}
         {teams?.map((t) => (
           <li key={t.id} className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 dark:border-neutral-600">
             <div className="min-w-0 flex-1">
@@ -254,16 +255,61 @@ function TeamChoose({ onJoined, onCreated }: { onJoined: () => void; onCreated: 
         ))}
       </ul>
 
-      <div className="mt-4 border-t border-line pt-4 dark:border-neutral-700">
-        <p className="mb-2 text-xs text-slate-400">내 팀이 목록에 없으면 새 팀을 만드세요. 만든 사람이 팀장이 돼요.</p>
-        <div className="flex gap-2">
-          <input className={input} placeholder="새 팀 이름" value={team} onChange={(e) => setTeam(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && team.trim() && !busy && create()} />
-          <button className="shrink-0 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900" disabled={!team.trim() || busy} onClick={create}>
-            만들기
-          </button>
-        </div>
+      {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+      <button className="mt-3 w-full rounded-xl py-2 text-xs text-slate-400 hover:bg-slate-50 dark:hover:bg-neutral-800" onClick={() => supabase!.auth.signOut()}>
+        로그아웃
+      </button>
+    </div>
+  )
+}
+
+/** 운영자 화면: 팀을 만들고 목록을 본다. 운영자는 팀원이 아니라서 어느 팀의 일정·팀원도 열지 않는다 */
+function OperatorHome() {
+  const [teams, setTeams] = useState<TeamRow[] | null>(null)
+  const [name, setName] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = () =>
+    supabase!.rpc('list_teams').then(({ data, error }) => {
+      if (error) setMsg(error.message)
+      setTeams((data ?? []) as TeamRow[])
+    })
+  useEffect(() => {
+    load()
+  }, [])
+  const create = async () => {
+    setBusy(true)
+    setMsg('')
+    const { error } = await supabase!.rpc('create_team', { team_name: name })
+    setBusy(false)
+    if (error) return setMsg(error.message)
+    setName('')
+    load()
+  }
+  return (
+    <div className={card}>
+      <h1 className="mb-1 text-lg font-bold">운영자 · 팀 만들기</h1>
+      <p className="mb-3 text-xs text-slate-400">팀을 만들면 가입 화면의 팀 목록에 나타나요. 팀장은 따로 정하지 않아요. 처음 가입 신청한 사람이 팀장이 돼요.</p>
+      <div className="flex gap-2">
+        <input className={input} placeholder="새 팀 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && !busy && create()} />
+        <button className="shrink-0 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900" disabled={!name.trim() || busy} onClick={create}>
+          만들기
+        </button>
       </div>
       {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+      <p className="mb-1.5 mt-4 text-xs font-semibold text-slate-500">만들어진 팀</p>
+      <ul className="max-h-60 space-y-1.5 overflow-y-auto">
+        {teams === null && <li className="py-3 text-center text-xs text-slate-400">불러오는 중…</li>}
+        {teams?.length === 0 && <li className="py-3 text-center text-xs text-slate-400">아직 만든 팀이 없어요.</li>}
+        {teams?.map((t) => (
+          <li key={t.id} className="rounded-xl border border-slate-200 px-3 py-2 dark:border-neutral-600">
+            <p className="truncate text-sm font-semibold">{t.name}</p>
+            <p className="text-[11px] text-slate-400">
+              코드 {t.code} · 팀원 {t.member_count}명
+            </p>
+          </li>
+        ))}
+      </ul>
       <button className="mt-3 w-full rounded-xl py-2 text-xs text-slate-400 hover:bg-slate-50 dark:hover:bg-neutral-800" onClick={() => supabase!.auth.signOut()}>
         로그아웃
       </button>
