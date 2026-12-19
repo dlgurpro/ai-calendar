@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { ChangePassword } from './ProfileModal'
 import type { Pending } from '../lib/store'
 
 interface Props {
@@ -31,7 +30,7 @@ const tempPassword = () => {
 
 const copyText = async (t: string) => navigator.clipboard.writeText(t)
 
-/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만), 내 비밀번호 변경. Supabase 모드 전용 */
+/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만). Supabase 모드 전용 */
 export function InviteModal({ pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
   const link = window.location.origin
@@ -87,7 +86,6 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
         {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
         {owner && <ManageRoles onChanged={onChanged} refresh={pending.length} />}
         {owner && <ResetPasswords refresh={pending.length} />}
-        <ChangePassword />
       </div>
     </div>
   )
@@ -254,7 +252,7 @@ function ResetPasswords({ refresh }: { refresh: number }) {
               {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? '복사됨' : '복사'}
             </button>
           </div>
-          <p className="mt-2 text-slate-500">이 창을 닫으면 다시 볼 수 없어요. 팀원에게 전달하고, 로그인한 뒤 “내 비밀번호 변경”에서 바꾸도록 안내하세요. 기존에 로그인된 기기는 모두 로그아웃돼요.</p>
+          <p className="mt-2 text-slate-500">이 창을 닫으면 다시 볼 수 없어요. 팀원에게 전달하고, 로그인한 뒤 내 정보 창의 “내 비밀번호 변경”에서 바꾸도록 안내하세요. 기존에 로그인된 기기는 모두 로그아웃돼요.</p>
           <button onClick={() => setDone(null)} className="mt-2 text-slate-400 underline">다른 팀원 초기화</button>
         </div>
       ) : target ? (
