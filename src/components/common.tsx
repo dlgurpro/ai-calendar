@@ -137,10 +137,11 @@ export function ScheduleCard({
     <div
       onClick={() => onOpen(s)}
       {...tip?.(s)}
-      className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-white ${
+      className={`group cursor-pointer rounded-xl border border-line bg-white ${
         dense ? 'p-2' : 'p-3'
       } shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:border-neutral-600`}
     >
+      <div className="flex items-start gap-2.5">
       <span className={`w-1 shrink-0 rounded-full ${st.bar} ${dense ? 'self-stretch' : 'mt-1 h-8'}`} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
@@ -165,17 +166,18 @@ export function ScheduleCard({
             <span className="ml-auto">{check}</span>
           </div>
         )}
-        {/* 담당자는 보드 카드처럼 맨 아래 오른쪽에, 여러 명이면 줄바꿈 */}
-        {s.assignee_names.length > 0 && (
-          <div className={`mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600 ${s.is_completed ? 'opacity-45' : ''}`}>
-            <AssigneeChips names={s.assignee_names} />
-          </div>
-        )}
       </div>
       {!dense && (
         <div className="flex items-center gap-2">
           {badge}
           {check}
+        </div>
+      )}
+      </div>
+      {/* 담당자는 칸반 카드처럼 카드 폭 전체에 선을 긋고 맨 아래 오른쪽 끝에, 여러 명이면 줄바꿈 */}
+      {s.assignee_names.length > 0 && (
+        <div className={`mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600 ${s.is_completed ? 'opacity-45' : ''}`}>
+          <AssigneeChips names={s.assignee_names} />
         </div>
       )}
     </div>
