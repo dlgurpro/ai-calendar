@@ -55,6 +55,25 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     return () => clearInterval(t)
   }, [state, check])
 
+  // 승인된 상태로 열어 둔 화면에서도 팀에서 삭제됐는지 가끔 확인한다(탭으로 돌아올 때, 그리고 30초마다).
+  // 확인하지 않으면 이미 불러온 달력이 새로고침 전까지 그대로 보인다. 삭제되면 팀 선택 화면으로 넘어간다
+  useEffect(() => {
+    if (state !== 'approved' || !uid) return
+    const still = async () => {
+      const { data, error: err } = await sb.from('team_members').select('team_id').eq('user_id', uid).eq('status', 'approved').limit(1)
+      if (!err && !data?.length) check()
+    }
+    const t = setInterval(still, 30000)
+    const onVisible = () => document.visibilityState === 'visible' && still()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', still)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', still)
+    }
+  }, [state, uid, sb, check])
+
   /** 둘러보기: 공개로 열어 둔 팀이 있으면 그 팀 id 를 받아 읽기 전용으로 들어간다. 없으면 안내 문구를 돌려준다 */
   const browse = async (): Promise<string> => {
     const { data, error: err } = await sb.rpc('public_team_id')
