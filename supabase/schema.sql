@@ -532,6 +532,20 @@ begin
   if not found then raise exception 'only the owner can change an approved member role'; end if;
 end $$;
 
+-- 팀원 삭제(내보내기): 팀장만 가능. 행을 지우지 않고 status = 'left' 로 바꾼다(옛 일정의 담당자 이름이 계속 보이게).
+--   · 팀장 자신은 내보낼 수 없다(팀장 넘기기를 먼저). 내보낸 사람의 담당 일정은 그대로 남고 바꾸는 건 팀장이 한다.
+--   · 내보내진 사람은 다음에 앱을 열면 팀 선택 화면이 나와 다른 팀을 고르거나 새 팀을 만들 수 있다.
+create or replace function public.remove_member(member_user_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if member_user_id = auth.uid() then raise exception 'cannot remove yourself'; end if;
+  update public.team_members set status = 'left', role = 'member'
+    where user_id = member_user_id and status = 'approved' and role <> 'owner'
+      and public.is_team_owner(team_id);
+  if not found then raise exception 'only the owner can remove an approved member'; end if;
+end $$;
+
 -- 팀장 넘기기: 팀장만 가능. 승인된 팀원 한 명을 새 팀장으로 올리고, 지금 팀장은 일반 팀원이 된다.
 -- 팀장은 항상 한 명이다. 한 번에 처리하므로 팀장이 없는 순간은 생기지 않는다.
 create or replace function public.transfer_owner(member_user_id uuid)

@@ -150,7 +150,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
     load()
   }, [refresh])
 
-  const run = async (fn: 'set_member_role' | 'transfer_owner', args: Record<string, string>) => {
+  const run = async (fn: 'set_member_role' | 'transfer_owner' | 'remove_member', args: Record<string, string>) => {
     setMsg('')
     const { error } = await supabase!.rpc(fn, args)
     setConfirm(null)
@@ -163,7 +163,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   return (
     <>
       <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
-      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요.</p>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 삭제는 팀장만 할 수 있어요.</p>
       {others.length === 0 ? (
         <p className="text-xs text-slate-400">승인된 다른 팀원이 아직 없어요.</p>
       ) : (
@@ -182,7 +182,23 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                 <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
                   팀장 넘기기
                 </button>
+                <button onClick={() => setConfirm(confirm === 'rm:' + r.user_id ? null : 'rm:' + r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
+                  삭제
+                </button>
               </div>
+              {confirm === 'rm:' + r.user_id && (
+                <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
+                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀에서 삭제할까요? 더 이상 이 팀의 일정을 볼 수 없고, 맡고 있던 담당 일정은 그대로 남아요(팀장이 바꿀 수 있어요).</p>
+                  <div className="mt-2 flex gap-2">
+                    <button onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                      취소
+                    </button>
+                    <button onClick={() => run('remove_member', { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                      팀원 삭제
+                    </button>
+                  </div>
+                </div>
+              )}
               {confirm === r.user_id && (
                 <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
                   <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀장으로 정하면 나는 일반 팀원이 되고, 되돌리려면 새 팀장이 다시 넘겨줘야 해요.</p>
