@@ -3,10 +3,10 @@ import { Camera, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 /** 동그라미 영역 지름(화면 px). 동그라미 안에 보이는 부분만 잘라 정사각형으로 줄여 올린다.
- *  올리는 크기는 최대 MAX_OUT(px)이고, 원본이 더 작으면 키우지 않는다. 화질은 깨지지 않을 만큼만 낮춰서 파일이 1MB 이하가 되게 한다 */
+ *  올리는 크기는 최대 MAX_OUT(px)이고, 원본이 더 작으면 키우지 않는다. 화질은 깨지지 않을 만큼만 낮춰서 파일이 500KB 미만이 되게 한다 */
 const VIEW = 240
 const MAX_OUT = 512
-const MAX_BYTES = 1024 * 1024
+const MAX_BYTES = 500 * 1000 - 1 // 500KB 미만
 const BUCKET = 'avatar-images'
 
 /** 내 정보의 프로필 사진: 사진을 고르면 동그라미 안에서 끌어서 위치를, 슬라이더로 크기를 맞추고 저장한다 */
@@ -120,7 +120,7 @@ function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; 
       const ctx = canvas.getContext('2d')!
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(el, -left / scale, -top / scale, VIEW / scale, VIEW / scale, 0, 0, out, out)
-      // 화질은 0.92 에서 시작해 1MB 를 넘을 때만 조금씩 낮추고, 그래도 크면 크기를 줄인다
+      // 화질은 0.92 에서 시작해 500KB 이상일 때만 조금씩 낮추고, 그래도 크면 크기를 줄인다
       for (const q of [0.92, 0.85, 0.75, 0.65]) {
         blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', q))
         if (blob && blob.size <= MAX_BYTES) break
