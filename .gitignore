@@ -10,3 +10,4 @@ dist
 
 # 샘플 데이터 SQL (개발·시험용, 저장소에는 올리지 않음)
 supabase/seed.sql
+supabase/seed-test.sql
