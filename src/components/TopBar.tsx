@@ -168,9 +168,10 @@ export function TopBar(p: Props) {
             <ClipboardList size={14} />
           </button>
         )}
-        <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
-          {p.dark ? <Sun size={14} /> : <Moon size={14} />}
-        </button>
+        {/* 그룹 1: 보기 도구 | 그룹 2: 운영자·사람 관리 | 그룹 3: 화면 테마·내 정보·로그아웃. 그룹 사이에 얇은 구분선 */}
+        {(p.onOperator || p.onInvite) && (
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-neutral-700" aria-hidden />
+        )}
         {p.onOperator && (
           <button onClick={p.onOperator} aria-label="운영자 도구" data-tip="운영자 도구" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <ShieldCheck size={14} />
@@ -182,6 +183,10 @@ export function TopBar(p: Props) {
             {!!p.pendingCount && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{p.pendingCount}</span>}
           </button>
         )}
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-neutral-700" aria-hidden />
+        <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+          {p.dark ? <Sun size={14} /> : <Moon size={14} />}
+        </button>
         {p.onProfile && (
           <button onClick={p.onProfile} aria-label="내 정보" data-tip="내 정보" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <UserCircle2 size={14} />
