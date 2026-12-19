@@ -19,6 +19,7 @@ import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
 import { InviteModal } from './components/InviteModal'
 import { ProfileModal } from './components/ProfileModal'
+import { OperatorModal } from './components/OperatorPanel'
 import { JoinToast } from './components/JoinToast'
 import { BriefingModal } from './components/BriefingModal'
 import { useMedia } from './components/common'
@@ -66,6 +67,13 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const pending = usePending(teamId)
+  /** 운영자 권한 여부(팀과 별개). 운영자 또는 팀장에게 운영자 도구 버튼을 보여준다 */
+  const [isOp, setIsOp] = useState(false)
+  const [operatorOpen, setOperatorOpen] = useState(false)
+  useEffect(() => {
+    if (!supabase || guest) return
+    supabase.rpc('is_app_admin').then(({ data }) => setIsOp(data === true))
+  }, [guest])
   // 둘러보기(비로그인)에는 실제 팀 이름 대신 '둘러보기팀'을 보여준다 (DB 도 비로그인에게 팀 이름을 열어 주지 않음)
   const { name: realTeamName, setName: setTeamName } = useTeamName(guest ? null : teamId)
   const teamName = guest ? '둘러보기팀' : realTeamName
@@ -247,6 +255,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onDrawer={() => setDrawer(!drawer)}
         onManageLabels={() => (guest ? setNotice(GUEST_MSG) : setLabelMgr(true))}
         onInvite={teamId && !guest ? () => setInviteOpen(true) : undefined}
+        onOperator={supabase && !guest && (isOp || pending.owner) ? () => setOperatorOpen(true) : undefined}
         pendingCount={pending.canApprove ? pending.list.length : 0}
         onSignOut={onSignOut}
         onProfile={teamId && !guest ? () => setProfileOpen(true) : undefined}
@@ -367,6 +376,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           onClose={() => setBriefOpen(false)}
         />
       )}
+      {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 

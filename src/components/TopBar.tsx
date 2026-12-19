@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, UserCircle2, UserPlus, Users, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, ShieldCheck, UserCircle2, UserPlus, Users, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -31,6 +31,8 @@ interface Props {
   onManageLabels: () => void
   /** Supabase 모드에서만 전달됨 */
   onInvite?: () => void
+  /** 운영자 또는 팀장에게만 전달됨: 팀 만들기·운영자 지정 창 */
+  onOperator?: () => void
   /** 팀장에게만: 승인 대기 중인 가입 신청 수 */
   pendingCount?: number
   onSignOut?: () => void
@@ -143,6 +145,11 @@ export function TopBar(p: Props) {
         <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
+        {p.onOperator && (
+          <button onClick={p.onOperator} aria-label="운영자 도구" data-tip="운영자 도구" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+            <ShieldCheck size={14} />
+          </button>
+        )}
         {p.onInvite && (
           <button onClick={p.onInvite} aria-label="팀원 초대·승인" data-tip="팀원 초대·승인" className="relative grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
             <UserPlus size={14} />

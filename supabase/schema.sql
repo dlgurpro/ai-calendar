@@ -4,6 +4,7 @@
 --
 --        ⚠⚠ 실행할 때마다 기존 테이블을 모두 지우고 처음부터 다시 만든다. 일정·팀·팀원·업무 종류·운영자 등록 데이터가 모두 사라진다.
 --        (로그인 계정 auth.users 는 지우지 않는다. 계정까지 비우려면 delete.sql 을 쓴다)
+--        지운 뒤에는 최고 운영자를 다시 등록해야 한다. 등록하는 SQL 은 아래 '운영자와 가입 코드' 설명에 있다.
 --        함수 하나만 바꿔 반영하고 싶을 때는 이 파일 전체가 아니라 그 함수의 create or replace function 부분만 실행한다.
 --        이 파일은 테이블·함수·트리거·정책만 만들고, 팀·일정 같은 데이터는 만들지 않는다. (샘플은 seed.sql, seed-browse.sql)
 --
@@ -13,7 +14,7 @@
 --   3. 일정          schedules     (+ 상태 동기화 트리거)
 --   4. 업무 종류     labels        (팀마다 이름·색·유형을 직접 관리)
 --   5. 접근 제한     RLS (승인된 팀원만 팀 데이터를 읽고 쓴다)
---   6. 가입·승인     create_team / request_join / approve_member …
+--   6. 가입·승인     create_team / request_join(가입 코드) / approve_member / 운영자 관리 …
 --   7. 실시간        Realtime (다른 팀원이 고치면 내 화면도 바로 바뀜)
 --   0. 초기화      기존 테이블 삭제
 -- =====================================================================
@@ -29,6 +30,8 @@ drop table if exists public.schedules cascade;
 drop table if exists public.labels cascade;
 drop table if exists public.team_members cascade;
 drop table if exists public.app_admins cascade;
+drop table if exists public.team_codes cascade;
+drop table if exists public.join_attempts cascade;
 drop table if exists public.teams cascade;
 drop table if exists public._bak_schedules, public._bak_labels, public._bak_team_members, public._bak_teams;
 
@@ -323,21 +326,7 @@ $$;
 -- 예전 함수 정리 (시그니처가 바뀌면 or replace 로 덮어쓸 수 없어서 먼저 지운다)
 drop function if exists public.team_exists();
 drop function if exists public.request_join();
-
--- 팀 목록: 가입할 때 고를 수 있게 팀 이름·코드·승인된 팀원 수를 돌려준다.
--- 로그인한 사람에게만 보여준다. (로그인하지 않은 사람에게는 팀 이름을 알려주지 않는다)
-create or replace function public.list_teams()
-returns table (id uuid, code text, name text, member_count bigint)
-language sql security definer stable set search_path = public as $$
-  select t.id, t.code, t.name,
-         (select count(*) from public.team_members m where m.team_id = t.id and m.status = 'approved')
-    from public.teams t
-   where auth.uid() is not null
-     and not t.is_public          -- 둘러보기팀은 가입 목록에 보이지 않는다
-   order by t.name, t.created_at;
-$$;
-revoke execute on function public.list_teams() from public, anon;
-grant execute on function public.list_teams() to authenticated;
+drop function if exists public.list_teams();   -- 가입 코드 방식으로 바뀌어 팀 목록 공개 함수는 없앴다
 
 -- 지금 어느 팀에든 속해 있는가(승인 대기 포함)? 떠난 기록(left)은 세지 않는다.
 create or replace function public.in_a_team()
@@ -345,48 +334,192 @@ returns boolean language sql security definer stable set search_path = public as
   select exists (select 1 from public.team_members where user_id = auth.uid() and status <> 'left');
 $$;
 
--- 운영자: 팀을 만들 수 있는 유일한 계정(들). 팀원이 아니라서 어느 팀의 일정·팀원도 보거나 고치지 못한다.
---   · 앱에서는 등록하지 않고 SQL Editor 에서만 등록한다 (이메일은 이 SQL 에만 적고 코드에는 넣지 않는다):
---       insert into public.app_admins (user_id) select id from auth.users where email = '운영자@이메일';
+-- ---------------------------------------------------------------------
+-- 운영자와 가입 코드
+--   · 운영자는 팀 안의 직책이 아니라 팀과 별개로 붙는 권한이다. 팀장·팀원이면서 운영자일 수도, 팀 없는 운영자 전용 계정일 수도 있다.
+--   · 최고 운영자(is_root)는 한 명뿐이고 앱에서 해제할 수 없다. 처음 한 번 SQL Editor 에서 등록한다 (이메일은 이 SQL 에만 적는다):
+--       insert into public.app_admins (user_id, is_root) select id, true from auth.users where email = '최고운영자@이메일';
+--   · 운영자 지정·해제는 운영자와 팀장이 앱에서 한다(add_operator / remove_operator). 최고 운영자는 해제되지 않는다.
 --   · 이메일이 아니라 계정 id 로 저장하므로, 나중에 같은 이메일로 다시 가입해도 운영자가 되지 않는다.
---   · 접근 제한(RLS)을 켜고 정책을 만들지 않아 앱(API)에서는 이 테이블을 읽거나 쓸 수 없다. 확인은 is_app_admin() 으로만 한다.
+--   · 접근 제한(RLS)을 켜고 정책을 만들지 않아 앱(API)에서는 이 테이블을 직접 읽거나 쓸 수 없다. 함수로만 다룬다.
+--   · 운영자가 보는 것은 팀 이름·가입 코드·팀원 수뿐이다. 다른 팀의 일정·팀원 데이터는 볼 수 없다.
+--   · 가입 코드: 팀마다 하나(team_codes). 코드를 알아야 그 팀에 가입 신청할 수 있다. 팀 목록은 공개하지 않는다.
+--     코드가 틀리면 계정이 만들어지지 않게 하려면 대시보드에서 'Before User Created' 훅에 hook_before_user_created 를 연결한다.
+--     (연결하지 않아도 코드 없이는 팀에 가입 신청할 수 없다. 다만 코드 없이 계정만 만들어질 수는 있다)
+-- ---------------------------------------------------------------------
 create table if not exists public.app_admins (
-  user_id uuid primary key references auth.users(id) on delete cascade
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  is_root boolean not null default false     -- 최고 운영자. 한 명만, 앱에서는 해제 불가
 );
+create unique index if not exists app_admins_one_root_idx on public.app_admins ((true)) where is_root;
 alter table public.app_admins enable row level security;
+
+-- 팀 가입 코드: 팀마다 하나. 앱(API)에서는 직접 읽지 못하고 아래 함수로만 본다.
+create table if not exists public.team_codes (
+  team_id uuid primary key references public.teams(id) on delete cascade,
+  code text not null unique
+);
+alter table public.team_codes enable row level security;
+
+-- 가입 코드 시도 기록: 틀린 코드를 연달아 넣는 것을 막는다(10분에 5번까지). 앱에서는 읽지도 쓰지도 못한다.
+create table if not exists public.join_attempts (
+  user_id uuid not null,
+  tried_at timestamptz not null default now()
+);
+create index if not exists join_attempts_user_idx on public.join_attempts (user_id, tried_at);
+alter table public.join_attempts enable row level security;
+
+-- 새 가입 코드: 예) 3F2A-9C41D7 (16진수 10자리)
+create or replace function public.new_join_code()
+returns text language sql volatile set search_path = public, extensions as $$
+  select upper(encode(gen_random_bytes(2), 'hex')) || '-' || upper(encode(gen_random_bytes(3), 'hex'));
+$$;
+
+-- 팀을 만들면 가입 코드가 자동으로 생긴다
+create or replace function public.teams_make_code()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.team_codes (team_id, code) values (new.id, public.new_join_code());
+  return new;
+end $$;
+drop trigger if exists teams_make_code on public.teams;
+create trigger teams_make_code after insert on public.teams for each row execute function public.teams_make_code();
 
 create or replace function public.is_app_admin()
 returns boolean language sql security definer stable set search_path = public as $$
   select exists (select 1 from public.app_admins where user_id = auth.uid())
 $$;
 
--- 팀 만들기: 운영자만 가능하다. 팀만 만들고 만든 사람(운영자)은 팀원이 되지 않는다.
---   팀장은 따로 지정하지 않는다. 팀원이 가입 신청을 하면 처음 신청한 사람이 팀장이 되고, 이후 팀장 넘기기로 바꿀 수 있다.
+-- 지금 승인된 팀장인가? (운영자 지정과 팀 만들기는 운영자 또는 팀장이 한다)
+create or replace function public.is_any_owner()
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved')
+$$;
+
+create or replace function public.can_manage_operators()
+returns boolean language sql security definer stable set search_path = public as $$
+  select public.is_app_admin() or public.is_any_owner()
+$$;
+
+-- 팀 만들기: 운영자와 팀장이 할 수 있다. 팀만 만들고 만든 사람은 그 팀의 팀원이 되지 않는다. 가입 코드가 함께 생겨 돌려준다.
+--   팀장은 정하지 않는다. 그 코드로 처음 가입 신청한 사람이 팀장이 된다.
+drop function if exists public.create_team(text);
 create or replace function public.create_team(team_name text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid; nm text := btrim(coalesce(team_name, ''));
+returns table (new_team_id uuid, new_code text)
+language plpgsql security definer set search_path = public as $$
+declare tid uuid; c text; nm text := btrim(coalesce(team_name, ''));
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;  -- 로그인 안 한 요청은 거절
-  if not public.is_app_admin() then raise exception 'only the operator can create teams'; end if;
+  if not public.can_manage_operators() then raise exception 'only the operator or an owner can create teams'; end if;
   if nm = '' then raise exception 'name is empty'; end if;
   if char_length(nm) > 30 then raise exception 'name too long'; end if;
   insert into public.teams (name) values (nm) returning id into tid;
+  select tc.code into c from public.team_codes tc where tc.team_id = tid;
+  return query select tid, c;
+end $$;
+
+-- 모든 팀의 이름·가입 코드·팀원 수: 운영자만 본다. (둘러보기팀은 뺀다)
+create or replace function public.list_teams_admin()
+returns table (id uuid, name text, code text, member_count bigint)
+language sql security definer stable set search_path = public as $$
+  select t.id, t.name, tc.code,
+         (select count(*) from public.team_members m where m.team_id = t.id and m.status = 'approved')
+    from public.teams t join public.team_codes tc on tc.team_id = t.id
+   where public.is_app_admin() and not t.is_public
+   order by t.created_at;
+$$;
+
+-- 내 팀의 가입 코드: 그 팀의 팀장만 본다.
+create or replace function public.my_team_code()
+returns text language sql security definer stable set search_path = public as $$
+  select tc.code from public.team_codes tc
+    join public.team_members m on m.team_id = tc.team_id
+   where m.user_id = auth.uid() and m.role = 'owner' and m.status = 'approved' limit 1;
+$$;
+
+-- 가입 코드 새로 만들기: 운영자는 아무 팀(target_team)이나, 팀장은 자기 팀만. 예전 코드는 바로 쓸 수 없게 된다. 이미 가입한 팀원에게는 영향이 없다.
+create or replace function public.regenerate_team_code(target_team uuid default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare tid uuid; c text;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if public.is_app_admin() and target_team is not null then
+    tid := target_team;
+  else
+    select team_id into tid from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved';
+  end if;
+  if tid is null then raise exception 'not allowed'; end if;
+  if not exists (select 1 from public.teams where id = tid and not is_public) then raise exception 'no such team'; end if;
+  c := public.new_join_code();
+  update public.team_codes set code = c where team_id = tid;
+  return c;
+end $$;
+
+-- 운영자 목록: 운영자와 팀장이 본다.
+create or replace function public.list_operators()
+returns table (user_id uuid, email text, display_name text, is_root boolean)
+language sql security definer stable set search_path = public, auth as $$
+  select a.user_id, u.email::text,
+         coalesce((select m.display_name from public.team_members m where m.user_id = a.user_id order by (m.status = 'left') limit 1),
+                  nullif(u.raw_user_meta_data->>'full_name', ''), split_part(coalesce(u.email, ''), '@', 1)),
+         a.is_root
+    from public.app_admins a join auth.users u on u.id = a.user_id
+   where public.can_manage_operators()
+   order by a.is_root desc, u.email;
+$$;
+
+-- 운영자 지정: 운영자와 팀장이 한다. 가입한 이메일로 찾는다. (팀원·팀장 신분은 그대로)
+create or replace function public.add_operator(target_email text)
+returns void language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.can_manage_operators() then raise exception 'not allowed'; end if;
+  select id into uid from auth.users where lower(email) = lower(btrim(coalesce(target_email, '')));
+  if uid is null then raise exception 'no such user'; end if;
+  insert into public.app_admins (user_id) values (uid) on conflict (user_id) do nothing;
+end $$;
+
+-- 운영자 해제: 운영자와 팀장이 한다. 최고 운영자는 해제할 수 없다. (자기 자신을 해제하는 것은 가능)
+create or replace function public.remove_operator(target_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.can_manage_operators() then raise exception 'not allowed'; end if;
+  if exists (select 1 from public.app_admins where user_id = target_user and is_root) then
+    raise exception 'cannot remove the root operator';
+  end if;
+  delete from public.app_admins where user_id = target_user;
+end $$;
+
+-- 가입 코드로 팀 찾기: 틀린 코드를 연달아 넣으면(10분에 5번) 잠깐 막는다. 맞으면 팀 id, 틀리면 null.
+--   틀린 시도를 기록해야 하므로 틀렸을 때는 오류를 내지 않고 null 을 돌려준다.(오류를 내면 기록도 함께 취소된다)
+create or replace function public.join_code_team(code_in text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare tid uuid; c text := upper(btrim(coalesce(code_in, '')));
+begin
+  if (select count(*) from public.join_attempts where user_id = auth.uid() and tried_at > now() - interval '10 minutes') >= 5 then
+    raise exception 'too many attempts';
+  end if;
+  select tc.team_id into tid from public.team_codes tc join public.teams t on t.id = tc.team_id where tc.code = c and not t.is_public;
+  if tid is null then
+    delete from public.join_attempts where tried_at < now() - interval '1 day';
+    insert into public.join_attempts (user_id) values (auth.uid());
+  end if;
   return tid;
 end $$;
 
--- 가입 신청: 고른 팀에 로그인한 사람을 '승인 대기(pending)'로 등록한다. (승인된 팀원이 아직 없는 빈 팀이면 바로 팀장)
--- 예전에 그 팀을 떠난 기록(left)이 있으면 그 행을 승인 대기로 되돌린다. (같은 계정이라 옛 일정의 담당자도 그대로 이어진다)
-create or replace function public.request_join(target_team uuid)
+-- (안에서만 쓰는 함수) 가입 신청 처리: 승인된 팀원이 아직 없는 빈 팀이면 바로 팀장, 아니면 승인 대기.
+create or replace function public.join_team_by_id(target_team uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if not exists (select 1 from public.teams where id = target_team) then raise exception 'no such team'; end if;
   if exists (select 1 from public.teams where id = target_team and is_public) then raise exception 'the browse team cannot be joined'; end if;
-  if public.is_app_admin() then raise exception 'the operator cannot join a team'; end if;
   if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
-  -- 승인해 줄 사람이 아무도 없는 팀(기본 팀처럼 처음 만들어 둔 빈 팀)에는 처음 들어온 사람이 바로 팀장이 된다
+  -- 승인해 줄 사람이 아무도 없는 빈 팀에는 처음 들어온 사람이 바로 팀장이 된다
   if not exists (select 1 from public.team_members where team_id = target_team and status = 'approved') then
     insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
       values (target_team, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved')
@@ -399,6 +532,46 @@ begin
     on conflict (team_id, user_id) do update
       set status = 'pending', role = 'member', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
 end $$;
+
+-- 가입 신청: 가입 코드를 넣어야 한다. 'ok' 또는 'invalid'(코드가 맞지 않음)를 돌려준다.
+drop function if exists public.request_join(uuid);
+create or replace function public.request_join(join_code text)
+returns text language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  tid := public.join_code_team(join_code);
+  if tid is null then return 'invalid'; end if;
+  perform public.join_team_by_id(tid);
+  return 'ok';
+end $$;
+
+-- 가입 직전 검사(Before User Created 훅): 가입 요청에 담긴 가입 코드가 맞아야 계정이 만들어진다.
+--   · 코드는 가입 요청의 user_metadata.join_code 로 온다. 틀리거나 없으면 가입을 거절한다.
+--   · 운영자가 한 명도 없는 처음에는 코드 없이 가입할 수 있다. (최고 운영자 계정을 만들기 위해서)
+--   · 대시보드 Authentication → Hooks → Before User Created 에서 이 함수를 고른다.
+create or replace function public.hook_before_user_created(event jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare c text := upper(btrim(coalesce(event->'user'->'user_metadata'->>'join_code', '')));
+begin
+  if not exists (select 1 from public.app_admins) then return '{}'::jsonb; end if;
+  if exists (select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id where tc.code = c and not t.is_public) then
+    return '{}'::jsonb;
+  end if;
+  return jsonb_build_object('error', jsonb_build_object('http_code', 400, 'message', '가입 코드가 맞지 않아요.'));
+end $$;
+
+-- 함수 실행 권한: 안에서만 쓰는 함수와 훅은 앱(API)에서 부르지 못하게 한다.
+revoke execute on function public.new_join_code(), public.teams_make_code(), public.join_code_team(text), public.join_team_by_id(uuid),
+  public.hook_before_user_created(jsonb) from public, anon, authenticated;
+do $$ begin
+  grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;
+exception when undefined_object then null;   -- supabase_auth_admin 이 없는 환경(Supabase 가 아닌 곳)에서는 건너뛴다
+end $$;
+revoke execute on function public.create_team(text), public.list_teams_admin(), public.my_team_code(), public.regenerate_team_code(uuid),
+  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text) from public, anon;
+grant execute on function public.create_team(text), public.list_teams_admin(), public.my_team_code(), public.regenerate_team_code(uuid),
+  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text) to authenticated;
 
 -- 팀 떠나기: 승인 대기 중이면 신청을 취소(행 삭제)하고, 승인된 팀원이면 status = 'left' 로 바꾼다.
 --   · 떠나도 그 팀 일정에 지정된 담당자(내 id)는 그대로 남는다. 바꾸려면 그 팀의 팀장이 바꾼다.
@@ -419,19 +592,25 @@ begin
   end if;
 end $$;
 
--- 팀 옮기기: 지금 팀을 떠나는 것과 고른 팀에 가입 신청하는 것을 한 번에 처리한다.
---   · 중간에 하나라도 실패하면(팀장이라 못 떠나는 경우 등) 전체가 취소되어 원래 팀에 그대로 남는다.
---   · 떠난 팀의 기록은 leave_team 처럼 status = 'left' 로 남는다.
-create or replace function public.switch_team(target_team uuid)
-returns void language plpgsql security definer set search_path = public as $$
-declare cur uuid;
+-- 팀 옮기기: 옮길 팀의 가입 코드를 넣으면 지금 팀을 떠나는 것과 그 팀에 가입 신청하는 것을 한 번에 처리한다.
+--   · 코드가 틀리면 아무것도 바꾸지 않고 'invalid' 를 돌려준다. 맞으면 'ok'.
+--   · 중간에 실패하면(팀장이라 못 떠나는 경우 등) 전체가 취소되어 원래 팀에 그대로 남는다.
+drop function if exists public.switch_team(uuid);
+create or replace function public.switch_team(join_code text)
+returns text language plpgsql security definer set search_path = public as $$
+declare tid uuid; cur uuid;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
+  tid := public.join_code_team(join_code);
+  if tid is null then return 'invalid'; end if;
   select team_id into cur from public.team_members where user_id = auth.uid() and status <> 'left';
-  if cur = target_team then raise exception 'already in this team'; end if;
+  if cur = tid then raise exception 'already in this team'; end if;
   perform public.leave_team();
-  perform public.request_join(target_team);
+  perform public.join_team_by_id(tid);
+  return 'ok';
 end $$;
+revoke execute on function public.switch_team(text) from public, anon;
+grant execute on function public.switch_team(text) to authenticated;
 
 -- 신청 승인: 팀장·관리자만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
 create or replace function public.approve_member(member_user_id uuid)
