@@ -55,22 +55,23 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     return () => clearInterval(t)
   }, [state, check])
 
-  // 승인된 상태로 열어 둔 화면에서도 팀에서 삭제됐는지 가끔 확인한다(탭으로 돌아올 때, 그리고 30초마다).
-  // 확인하지 않으면 이미 불러온 달력이 새로고침 전까지 그대로 보인다. 삭제되면 팀 선택 화면으로 넘어간다
+  // 승인된 상태로 열어 둔 화면에서도 팀에서 삭제됐는지 알아챈다. 주기적으로 묻지 않고(트래픽), 내 소속 행이 바뀔 때만 오는
+  // 실시간 알림(team_members)으로 다시 확인한다. 삭제되면 팀 선택 화면으로 넘어간다. 알림을 놓쳤을 수 있으니 탭으로 돌아올 때 한 번도 확인한다
   useEffect(() => {
     if (state !== 'approved' || !uid) return
     const still = async () => {
       const { data, error: err } = await sb.from('team_members').select('team_id').eq('user_id', uid).eq('status', 'approved').limit(1)
       if (!err && !data?.length) check()
     }
-    const t = setInterval(still, 30000)
+    const ch = sb
+      .channel('my-membership-' + uid)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members', filter: `user_id=eq.${uid}` }, still)
+      .subscribe()
     const onVisible = () => document.visibilityState === 'visible' && still()
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', still)
     return () => {
-      clearInterval(t)
+      sb.removeChannel(ch)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', still)
     }
   }, [state, uid, sb, check])
 
