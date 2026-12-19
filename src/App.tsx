@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase'
 import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMyName } from './lib/store'
 import { LabelsProvider } from './lib/labels'
 import { AvatarsProvider } from './components/Assignees'
-import { AboutModal } from './components/AboutModal'
+import { AboutModal, CopyrightLine } from './components/AboutModal'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
 import { TopBar, type CatFilter, type View } from './components/TopBar'
@@ -311,6 +311,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-neutral-700">
             <div className="min-h-0 flex-1 overflow-y-auto">{dayList(true)}</div>
             {input('border-t border-line p-4 dark:border-neutral-700')}
+            <CopyrightLine className="border-t border-line dark:border-neutral-700" />
           </aside>
         )}
       </div>
@@ -325,6 +326,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
               </button>
             </div>
             {dayList(true)}
+            <CopyrightLine />
           </aside>
         </div>
       )}

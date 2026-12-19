@@ -1,6 +1,18 @@
 import { CalendarCheck2, X } from 'lucide-react'
 import { APP_BUILT, APP_COMMIT, APP_NAME, APP_VERSION, CONTACT_EMAIL, COPYRIGHT, OPEN_SOURCE } from '../lib/appInfo'
 
+/** 달력 화면에 작게 보여주는 저작권·문의 연락처 한 줄 (PC 오른쪽 패널·태블릿 드로어 맨 아래) */
+export function CopyrightLine({ className = '' }: { className?: string }) {
+  return (
+    <p className={`px-4 py-2 text-center text-[11px] leading-relaxed text-slate-400 dark:text-neutral-500 ${className}`}>
+      {COPYRIGHT} ·{' '}
+      <a href={`mailto:${CONTACT_EMAIL}`} className="underline-offset-2 hover:underline">
+        {CONTACT_EMAIL}
+      </a>
+    </p>
+  )
+}
+
 /** 앱 정보: 이름·버전·저작권·개인정보 안내·사용한 오픈소스 */
 export function AboutModal({ onClose }: { onClose: () => void }) {
   return (
