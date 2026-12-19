@@ -136,6 +136,7 @@ export function useMyName(teamId: string | null) {
   const [id, setId] = useState<string | null>(null)
   const [name, setName] = useState<string | null>(null)
   const [jobTitle, setJobTitle] = useState<string | null>(null)
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [ready, setReady] = useState(!supabase)
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -144,16 +145,17 @@ export function useMyName(teamId: string | null) {
     sb.auth.getUser().then(async ({ data }) => {
       if (data.user) {
         setId(data.user.id)
-        const { data: row } = await sb.from('team_members').select('display_name,job_title').eq('team_id', teamId).eq('user_id', data.user.id).single()
+        const { data: row } = await sb.from('team_members').select('display_name,job_title,avatar_url').eq('team_id', teamId).eq('user_id', data.user.id).single()
         setName((row?.display_name as string | undefined) ?? null)
         setJobTitle((row?.job_title as string | null | undefined) ?? null)
+        setAvatarUrl((row?.avatar_url as string | null | undefined) ?? null)
       }
       setReady(true)
     })
   }, [teamId, tick])
   /** 내 정보에서 이름·직급을 바꾼 뒤 다시 불러온다 */
   const reload = () => setTick((n) => n + 1)
-  return { id, name, jobTitle, ready, reload }
+  return { id, name, jobTitle, avatarUrl, ready, reload }
 }
 
 export function useTeamName(teamId: string | null) {
