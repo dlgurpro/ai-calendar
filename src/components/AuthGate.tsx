@@ -117,7 +117,6 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
         title="승인을 기다리는 중이에요"
         body="가입 신청이 팀장에게 전달됐어요. 팀장이 승인하면 이 화면이 자동으로 넘어가요."
         action={['새로고침', check]}
-        extra={['가입 취소 (다른 코드로 가입)', async () => (await sb.rpc('leave_team'), check())]}
       />
     )
   return <>{children(teamId!, () => sb.auth.signOut(), false)}</>
