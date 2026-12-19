@@ -919,13 +919,13 @@ end $$;
 -- 6-2. 프로필 사진 저장 공간 (Supabase Storage)
 --    · avatar-images 저장 공간(bucket)에 사진을 올린다. 파일은 내 계정 id 폴더 안에만 올리고 지울 수 있다. (예: <내 id>/avatar.jpg)
 --    · 사진 주소를 아는 사람은 누구나 볼 수 있다(공개 저장 공간). 사진만 공개되고 팀원 목록은 열리지 않는다.
---    · 파일 크기는 200KB, 형식은 jpg·png·webp 로 제한한다. (앱이 올리기 전에 128×128 로 줄인다)
+--    · 파일 크기는 1MB, 형식은 jpg·png·webp 로 제한한다. (앱이 올리기 전에 동그라미 안쪽만 잘라 최대 512×512 로 줄이고 1MB 이하로 맞춘다)
 --    · Supabase 가 아닌 곳에는 storage 스키마가 없으므로 오류가 나도 건너뛴다.
 -- ---------------------------------------------------------------------
 do $$ begin
   insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-    values ('avatar-images', 'avatar-images', true, 204800, array['image/jpeg', 'image/png', 'image/webp'])
-    on conflict (id) do update set public = true, file_size_limit = 204800, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+    values ('avatar-images', 'avatar-images', true, 1048576, array['image/jpeg', 'image/png', 'image/webp'])
+    on conflict (id) do update set public = true, file_size_limit = 1048576, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
 
   drop policy if exists avatar_images_select on storage.objects;
   create policy avatar_images_select on storage.objects for select using (bucket_id = 'avatar-images');

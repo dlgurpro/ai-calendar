@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-/** 동그라미 영역 지름(화면 px)과 올릴 사진 크기(px). 동그라미 안에 보이는 부분만 잘라 작은 정사각형으로 줄여 올린다 */
+/** 동그라미 영역 지름(화면 px). 동그라미 안에 보이는 부분만 잘라 정사각형으로 줄여 올린다.
+ *  올리는 크기는 최대 MAX_OUT(px)이고, 원본이 더 작으면 키우지 않는다. 화질은 깨지지 않을 만큼만 낮춰서 파일이 1MB 이하가 되게 한다 */
 const VIEW = 240
-const OUT = 128
+const MAX_OUT = 512
+const MAX_BYTES = 1024 * 1024
 const BUCKET = 'avatar-images'
 
 /** 내 정보의 프로필 사진: 사진을 고르면 동그라미 안에서 끌어서 위치를, 슬라이더로 크기를 맞추고 저장한다 */
@@ -74,7 +76,7 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
   )
 }
 
-/** 동그라미 안에서 사진을 끌어 위치를 맞추고 슬라이더로 크기를 맞춘 뒤, 동그라미 안쪽만 잘라 OUT×OUT 으로 줄여 올린다 */
+/** 동그라미 안에서 사진을 끌어 위치를 맞추고 슬라이더로 크기를 맞춘 뒤, 동그라미 안쪽만 잘라 줄여 올린다 */
 function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; onSaved: (url: string) => void }) {
   const [src, setSrc] = useState('')
   const [dim, setDim] = useState<{ w: number; h: number } | null>(null)
@@ -105,16 +107,28 @@ function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; 
     if (!dim || !img.current) return
     setBusy(true)
     setMsg('')
-    // 동그라미(VIEW×VIEW) 안에 보이는 부분이 사진의 어디인지 계산해 그 부분만 OUT×OUT 으로 그린다
+    // 동그라미(VIEW×VIEW) 안에 보이는 부분이 사진의 어디인지 계산해 그 부분만 정사각형으로 그린다
     const left = VIEW / 2 + off.x - (dim.w * scale) / 2
     const top = VIEW / 2 + off.y - (dim.h * scale) / 2
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = OUT
-    const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img.current, -left / scale, -top / scale, VIEW / scale, VIEW / scale, 0, 0, OUT, OUT)
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85))
-    if (!blob) {
+    const el = img.current
+    // 동그라미 안쪽이 원본에서 차지하는 크기(px). 이보다 크게 키우지 않는다
+    let out = Math.max(64, Math.min(MAX_OUT, Math.round(VIEW / scale)))
+    let blob: Blob | null = null
+    for (let tries = 0; tries < 6; tries++) {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = out
+      const ctx = canvas.getContext('2d')!
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(el, -left / scale, -top / scale, VIEW / scale, VIEW / scale, 0, 0, out, out)
+      // 화질은 0.92 에서 시작해 1MB 를 넘을 때만 조금씩 낮추고, 그래도 크면 크기를 줄인다
+      for (const q of [0.92, 0.85, 0.75, 0.65]) {
+        blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', q))
+        if (blob && blob.size <= MAX_BYTES) break
+      }
+      if (blob && blob.size <= MAX_BYTES) break
+      out = Math.round(out * 0.8)
+    }
+    if (!blob || blob.size > MAX_BYTES) {
       setBusy(false)
       return setMsg('사진을 처리하지 못했어요.')
     }
