@@ -98,7 +98,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
   return (
     <div>
       <h3 className="mb-1 text-sm font-bold">새 팀 만들기</h3>
-      <p className="mb-2 text-xs leading-relaxed text-slate-400">팀을 만들면 가입 코드가 생겨요. 팀장이 될 사람에게 코드를 알려 주세요. 그 코드로 처음 가입한 사람이 팀장이 돼요.</p>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">팀을 만들면 가입 코드가 생겨요. 팀장이 될 사람에게 코드를 알려 주세요. 그 코드로 처음 가입한 사람이 팀장이 돼요. 코드는 한 번 쓰이면 바로 새 코드로 바뀌어요.</p>
       <div className="flex gap-2">
         <input className={inputCls} placeholder="새 팀 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && !busy && create()} />
         <button className={btnCls} disabled={!name.trim() || busy} onClick={create}>
@@ -115,7 +115,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
       {isOp && (
         <>
           <h3 className="mb-1 mt-5 text-sm font-bold">모든 팀의 가입 코드</h3>
-          <p className="mb-2 text-xs text-slate-400">운영자는 팀 이름·코드·인원만 볼 수 있고, 팀의 일정이나 팀원 정보는 볼 수 없어요.</p>
+          <p className="mb-2 text-xs text-slate-400">운영자는 팀 이름·코드·인원만 볼 수 있고, 팀의 일정이나 팀원 정보는 볼 수 없어요. 코드는 한 번 쓰이면 새 코드로 바뀌므로 목록을 다시 열면 최신 코드가 보여요.</p>
           <ul className="space-y-1.5">
             {teams === null && <li className="py-2 text-center text-xs text-slate-400">불러오는 중…</li>}
             {teams?.length === 0 && <li className="py-2 text-center text-xs text-slate-400">아직 만든 팀이 없어요.</li>}

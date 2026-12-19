@@ -44,7 +44,7 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
             <X size={18} />
           </button>
         </div>
-        <p className="text-xs leading-relaxed text-slate-400">아래 주소와 가입 코드를 새 팀원에게 알려 주세요. 가입 화면에 이메일·비밀번호와 가입 코드를 넣으면 아래 신청 목록에 나타나고, 팀장이 승인해야 사용할 수 있어요.</p>
+        <p className="text-xs leading-relaxed text-slate-400">아래 주소와 가입 코드를 새 팀원에게 알려 주세요. 가입 화면에 이메일·비밀번호와 가입 코드를 넣으면 아래 신청 목록에 나타나고, 팀장이 승인해야 사용할 수 있어요. 가입 코드는 한 번 쓰이면 바로 새 코드로 바뀌어요.</p>
         <div className="mt-3 flex gap-2">
           <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-neutral-600 dark:bg-neutral-700" />
           <button
@@ -59,7 +59,7 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
           </button>
         </div>
 
-        {owner && <TeamCode />}
+        {owner && <TeamCode refresh={pending.length} />}
 
         <h3 className="mb-2 mt-5 flex items-center gap-1.5 text-sm font-bold">
           가입 신청 <span className="rounded-full bg-slate-100 px-1.5 text-xs font-medium text-slate-500 dark:bg-neutral-700">{pending.length}</span>
@@ -254,14 +254,14 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   )
 }
 
-/** 팀장 전용: 우리 팀의 가입 코드를 보고 복사하고, 새로 만든다(새어 나갔을 때). 새로 만들면 예전 코드는 바로 못 쓰고 이미 가입한 팀원에게는 영향이 없다 */
-function TeamCode() {
+/** 팀장 전용: 우리 팀의 가입 코드를 보고 복사하고, 새로 만든다(새어 나갔을 때). 코드는 한 번 쓰이면 저절로 새 코드로 바뀐다. 새로 만들면 예전 코드는 바로 못 쓰고 이미 가입한 팀원에게는 영향이 없다 */
+function TeamCode({ refresh }: { refresh: number }) {
   const [code, setCode] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [msg, setMsg] = useState('')
   useEffect(() => {
     supabase!.rpc('my_team_code').then(({ data }) => setCode((data as string | null) ?? null))
-  }, [])
+  }, [refresh]) // 누군가 가입 신청하면 코드가 바뀌므로 신청 목록이 달라질 때 다시 불러온다
   const regen = async () => {
     if (!confirm('가입 코드를 새로 만들까요?\n\n예전 코드는 바로 쓸 수 없게 돼요. 이미 가입한 팀원에게는 영향이 없어요.')) return
     setMsg('')

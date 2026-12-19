@@ -344,6 +344,7 @@ $$;
 --   · 접근 제한(RLS)을 켜고 정책을 만들지 않아 앱(API)에서는 이 테이블을 직접 읽거나 쓸 수 없다. 함수로만 다룬다.
 --   · 운영자가 보는 것은 팀 이름·가입 코드·팀원 수뿐이다. 다른 팀의 일정·팀원 데이터는 볼 수 없다.
 --   · 가입 코드: 팀마다 하나(team_codes). 코드를 알아야 그 팀에 가입 신청할 수 있다. 팀 목록은 공개하지 않는다.
+--     코드는 한 번 쓰면(가입 신청·팀 옮기기가 성공하면) 바로 새 코드로 바뀐다. 새 팀원마다 팀장이 새 코드를 알려 준다.
 --     코드가 틀리면 계정이 만들어지지 않게 하려면 대시보드에서 'Before User Created' 훅에 hook_before_user_created 를 연결한다.
 --     (연결하지 않아도 코드 없이는 팀에 가입 신청할 수 없다. 다만 코드 없이 계정만 만들어질 수는 있다)
 -- ---------------------------------------------------------------------
@@ -533,7 +534,7 @@ begin
       set status = 'pending', role = 'member', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
 end $$;
 
--- 가입 신청: 가입 코드를 넣어야 한다. 'ok' 또는 'invalid'(코드가 맞지 않음)를 돌려준다.
+-- 가입 신청: 가입 코드를 넣어야 한다. 'ok' 또는 'invalid'(코드가 맞지 않음)를 돌려준다. 가입이 되면 그 팀의 코드는 새 코드로 바뀐다.
 drop function if exists public.request_join(uuid);
 create or replace function public.request_join(join_code text)
 returns text language plpgsql security definer set search_path = public as $$
@@ -543,6 +544,7 @@ begin
   tid := public.join_code_team(join_code);
   if tid is null then return 'invalid'; end if;
   perform public.join_team_by_id(tid);
+  update public.team_codes set code = public.new_join_code() where team_id = tid;   -- 한 번 쓰인 코드는 새 코드로 바뀐다
   return 'ok';
 end $$;
 
@@ -607,6 +609,7 @@ begin
   if cur = tid then raise exception 'already in this team'; end if;
   perform public.leave_team();
   perform public.join_team_by_id(tid);
+  update public.team_codes set code = public.new_join_code() where team_id = tid;   -- 한 번 쓰인 코드는 새 코드로 바뀐다
   return 'ok';
 end $$;
 revoke execute on function public.switch_team(text) from public, anon;
