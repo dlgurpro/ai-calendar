@@ -1,5 +1,5 @@
 import { CalendarCheck2, X } from 'lucide-react'
-import { APP_BUILT, APP_COMMIT, APP_NAME, APP_VERSION, COPYRIGHT, OPEN_SOURCE } from '../lib/appInfo'
+import { APP_BUILT, APP_COMMIT, APP_NAME, APP_VERSION, CONTACT_EMAIL, COPYRIGHT, OPEN_SOURCE } from '../lib/appInfo'
 
 /** 앱 정보: 이름·버전·저작권·개인정보 안내·사용한 오픈소스 */
 export function AboutModal({ onClose }: { onClose: () => void }) {
@@ -27,6 +27,14 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
           <div className="flex justify-between gap-3 px-3 py-2">
             <dt className="text-slate-500">버전</dt>
             <dd className="font-semibold">v{APP_VERSION}</dd>
+          </div>
+          <div className="flex justify-between gap-3 px-3 py-2">
+            <dt className="shrink-0 text-slate-500">문의</dt>
+            <dd className="min-w-0 truncate text-right">
+              <a href={`mailto:${CONTACT_EMAIL}`} className="text-brand-600 underline-offset-2 hover:underline">
+                {CONTACT_EMAIL}
+              </a>
+            </dd>
           </div>
           {APP_COMMIT && (
             <div className="flex justify-between gap-3 px-3 py-2">
