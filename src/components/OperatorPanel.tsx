@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { AvatarPicker } from './AvatarEditor'
 
 const KO: Record<string, string> = {
   'only the operator or an owner can create teams': '운영자나 팀장만 팀을 만들 수 있어요.',
@@ -10,6 +11,8 @@ const KO: Record<string, string> = {
   'cannot remove the root operator': '최고 운영자는 해제할 수 없어요.',
   'not allowed': '권한이 없어요.',
   'check email': '이메일 주소를 확인하세요.',
+  'title too long': '직급은 20자까지 쓸 수 있어요.',
+  'no browse member': '둘러보기 팀의 팀원이 없어요. seed-browse.sql 을 먼저 실행하세요.',
   'cannot dismiss the root operator': '기존 팀장이 최고 운영자라서 퇴사 처리할 수 없어요. ‘일반 팀원으로 유지’를 고르세요.',
 }
 const err = (m: string) => KO[m] ?? m
@@ -41,8 +44,68 @@ function CodeLine({ code }: { code: string }) {
 const inputCls = 'min-w-0 flex-1 rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-neutral-600'
 const btnCls = 'shrink-0 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900'
 
+/** 최고 운영자 전용: 둘러보기 팀의 가상 팀원(홍길동)의 이름·직급·사진 수정. 이 팀원은 로그인할 수 없는 계정이라 여기서 대신 고친다. 실제 팀의 사용자 정보는 고칠 수 없다 */
+function BrowseMemberEditor() {
+  const [row, setRow] = useState<{ user_id: string; display_name: string; job_title: string | null; avatar_url: string | null } | null | undefined>(undefined)
+  const [name, setName] = useState('')
+  const [title, setTitle] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const { data } = await supabase!.rpc('browse_member_admin')
+    const r = ((data ?? []) as NonNullable<typeof row>[])[0] ?? null
+    setRow(r)
+    setName(r?.display_name ?? '')
+    setTitle(r?.job_title ?? '')
+  }, [])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  if (row === undefined) return null
+  if (row === null) return null // 둘러보기 팀이 없으면 영역을 보여주지 않는다
+
+  const update = async (n: string, t: string, avatar: string | null) => {
+    const { error } = await supabase!.rpc('update_browse_member', { new_name: n, new_job_title: t, new_avatar_url: avatar })
+    if (!error) return null
+    return error.message === 'name is empty' ? '이름을 적어 주세요.' : error.message === 'name too long' ? '이름은 20자까지 쓸 수 있어요.' : err(error.message)
+  }
+  const save = async () => {
+    setBusy(true)
+    setMsg(null)
+    const e = await update(name, title, row.avatar_url)
+    setBusy(false)
+    if (e) return setMsg({ ok: false, text: e })
+    setMsg({ ok: true, text: '저장했어요.' })
+    load()
+  }
+
+  return (
+    <>
+      <h3 className="mb-1 mt-5 text-sm font-bold">둘러보기 팀 프로필</h3>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">로그인 없이 둘러보기로 보이는 가상 팀원의 이름·직급·사진이에요. 최고 운영자만 고칠 수 있고, 실제 팀의 사용자 정보는 고칠 수 없어요.</p>
+      <AvatarPicker
+        name={name}
+        current={row.avatar_url}
+        folderId={row.user_id}
+        saveUrl={(url) => update(row.display_name, row.job_title ?? '', url)}
+        onChanged={() => load()}
+      />
+      <div className="flex gap-2">
+        <input className={inputCls} maxLength={20} placeholder="이름" value={name} onChange={(e) => (setName(e.target.value), setMsg(null))} />
+        <input className={inputCls} maxLength={20} placeholder="직급(선택)" value={title} onChange={(e) => (setTitle(e.target.value), setMsg(null))} />
+      </div>
+      <button className={`${btnCls} mt-2 w-full py-2`} disabled={busy || !name.trim() || (name.trim() === row.display_name && title.trim() === (row.job_title ?? ''))} onClick={save}>
+        이름·직급 저장
+      </button>
+      {msg && <p className={`mt-2 text-xs ${msg.ok ? 'font-medium text-brand-600' : 'text-rose-500'}`}>{msg.text}</p>}
+    </>
+  )
+}
+
 /** 운영자 도구: 새 팀 만들기(+가입 코드), 모든 팀의 코드(운영자만), 운영자 지정·해제(운영자·팀장). 운영자는 팀 일정을 보지 못한다 */
-export function OperatorPanel({ isOp }: { isOp: boolean }) {
+export function OperatorPanel({ isOp, isRoot = false }: { isOp: boolean; isRoot?: boolean }) {
   const [teams, setTeams] = useState<TeamRow[] | null>(null)
   /** 내가 만든 팀 중 첫 팀장이 아직 안 들어온 팀 (코드를 다시 볼 수 있게) */
   const [mine, setMine] = useState<{ id: string; name: string; code: string }[]>([])
@@ -221,6 +284,8 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
         </>
       )}
 
+      {isRoot && <BrowseMemberEditor />}
+
       <h3 className="mb-1 mt-5 text-sm font-bold">운영자</h3>
       <p className="mb-2 text-xs leading-relaxed text-slate-400">가입한 이메일을 적으면 그 사람이 운영자가 돼요. 팀원·팀장 신분은 그대로예요. 믿을 수 있는 사람에게만 지정하세요.</p>
       <ul className="space-y-1.5">
@@ -253,7 +318,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
 }
 
 /** 운영자 창(달력 위에 뜸). 운영자 또는 팀장에게만 버튼이 보인다 */
-export function OperatorModal({ isOp, onClose }: { isOp: boolean; onClose: () => void }) {
+export function OperatorModal({ isOp, isRoot = false, onClose }: { isOp: boolean; isRoot?: boolean; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={onClose}>
       <div onMouseDown={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600">
@@ -263,7 +328,7 @@ export function OperatorModal({ isOp, onClose }: { isOp: boolean; onClose: () =>
             <X size={18} />
           </button>
         </div>
-        <OperatorPanel isOp={isOp} />
+        <OperatorPanel isOp={isOp} isRoot={isRoot} />
       </div>
     </div>
   )

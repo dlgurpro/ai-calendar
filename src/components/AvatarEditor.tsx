@@ -10,7 +10,21 @@ const MAX_BYTES = 100 * 1000 - 1 // 100KB 미만
 const BUCKET = 'avatar-images'
 
 /** 내 정보의 프로필 사진: 사진을 고르면 동그라미 안에서 끌어서 위치를, 슬라이더로 크기를 맞추고 저장한다 */
-export function AvatarPicker({ name, current, onChanged }: { name: string; current: string | null; onChanged: (url: string | null) => void }) {
+export function AvatarPicker({
+  name,
+  current,
+  onChanged,
+  folderId,
+  saveUrl,
+}: {
+  name: string
+  current: string | null
+  onChanged: (url: string | null) => void
+  /** 다른 사람(둘러보기 팀의 가상 팀원)의 사진을 올릴 때 그 계정 id. 없으면 내 계정 */
+  folderId?: string
+  /** 사진 주소를 저장하는 방법을 바꿀 때(오류 메시지를 돌려줌). 없으면 내 정보에 저장 */
+  saveUrl?: (url: string | null) => Promise<string | null>
+}) {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -22,11 +36,17 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
     setMsg('')
     const sb = supabase!
     const { data: u } = await sb.auth.getUser()
-    if (u.user) await sb.storage.from(BUCKET).remove([`${u.user.id}/avatar.jpg`])
-    await sb.auth.updateUser({ data: { avatar_url: null } })
-    const { error } = await sb.rpc('set_my_avatar', { new_url: null })
+    const owner = folderId ?? u.user?.id
+    if (owner) await sb.storage.from(BUCKET).remove([`${owner}/avatar.jpg`])
+    let errMsg: string | null = null
+    if (saveUrl) errMsg = await saveUrl(null)
+    else {
+      await sb.auth.updateUser({ data: { avatar_url: null } })
+      const { error } = await sb.rpc('set_my_avatar', { new_url: null })
+      errMsg = error?.message ?? null
+    }
     setBusy(false)
-    if (error) return setMsg('사진을 지우지 못했어요: ' + error.message)
+    if (errMsg) return setMsg('사진을 지우지 못했어요: ' + errMsg)
     onChanged(null)
   }
 
@@ -65,6 +85,8 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
       {file && (
         <Cropper
           file={file}
+          folderId={folderId}
+          saveUrl={saveUrl}
           onClose={() => setFile(null)}
           onSaved={(url) => {
             setFile(null)
@@ -77,7 +99,7 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
 }
 
 /** 동그라미 안에서 사진을 끌어 위치를 맞추고 슬라이더로 크기를 맞춘 뒤, 동그라미 안쪽만 잘라 줄여 올린다 */
-function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; onSaved: (url: string) => void }) {
+function Cropper({ file, folderId, saveUrl, onClose, onSaved }: { file: File; folderId?: string; saveUrl?: (url: string | null) => Promise<string | null>; onClose: () => void; onSaved: (url: string) => void }) {
   const [src, setSrc] = useState('')
   const [dim, setDim] = useState<{ w: number; h: number } | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -138,7 +160,7 @@ function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; 
       setBusy(false)
       return setMsg('로그인 정보를 확인하지 못했어요.')
     }
-    const path = `${u.user.id}/avatar.jpg`
+    const path = `${folderId ?? u.user.id}/avatar.jpg`
     const up = await sb.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' })
     if (up.error) {
       setBusy(false)
@@ -146,10 +168,15 @@ function Cropper({ file, onClose, onSaved }: { file: File; onClose: () => void; 
     }
     // 같은 이름으로 덮어쓰므로 주소에 시각을 붙여 예전 사진이 캐시에서 보이지 않게 한다
     const url = `${sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl}?v=${Date.now()}`
-    await sb.auth.updateUser({ data: { avatar_url: url } }) // 로그인 때의 동기화가 예전 사진으로 되돌리지 않게
-    const { error } = await sb.rpc('set_my_avatar', { new_url: url })
+    let errMsg: string | null = null
+    if (saveUrl) errMsg = await saveUrl(url)
+    else {
+      await sb.auth.updateUser({ data: { avatar_url: url } }) // 로그인 때의 동기화가 예전 사진으로 되돌리지 않게
+      const { error } = await sb.rpc('set_my_avatar', { new_url: url })
+      errMsg = error?.message ?? null
+    }
     setBusy(false)
-    if (error) return setMsg('사진을 저장하지 못했어요: ' + error.message)
+    if (errMsg) return setMsg('사진을 저장하지 못했어요: ' + errMsg)
     onSaved(url)
   }
 
