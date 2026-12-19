@@ -98,9 +98,8 @@ update public.schedules set status = 'done' where is_completed and status <> 'do
 -- [마이그레이션] 담당자를 이름(assignee_names)이 아니라 계정 id(assignee_ids)로 저장하도록 바뀌었다.
 --   · assignee_ids 열을 추가하고, 예전 이름을 같은 팀의 팀원 이름과 맞춰서 id 로 옮긴다.
 --   · 팀원 이름과 맞지 않는 이름(팀을 떠났거나 직접 적은 이름)은 옮길 수 없어서 담당자 없음이 된다.
---   · 예전 assignee_names 열은 지우지 않고 그대로 둔다 (앱은 더 이상 쓰지 않는다). 옮겨진 걸 확인한 뒤
---     필요하면 직접 지운다: alter table public.schedules drop column assignee_names;
---   · 여러 번 실행해도 안전하다. (이미 id 가 들어 있는 일정은 건드리지 않는다)
+--   · 옮긴 직후 예전 assignee_names 열을 지운다 (앱은 더 이상 쓰지 않는다). 지우면 되돌릴 수 없다.
+--   · 여러 번 실행해도 안전하다. (이미 id 가 들어 있는 일정은 건드리지 않고, 열이 없으면 아무 일도 안 한다)
 alter table public.schedules add column if not exists assignee_ids uuid[] not null default '{}';
 do $$
 begin
@@ -112,6 +111,7 @@ begin
               where m.team_id = s.team_id and m.display_name = any (s.assignee_names)
            ), '{}')
      where cardinality(s.assignee_ids) = 0 and cardinality(s.assignee_names) > 0;
+    alter table public.schedules drop column assignee_names;
   end if;
 end $$;
 
