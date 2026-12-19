@@ -386,7 +386,7 @@ begin
   return tid;
 end $$;
 
--- 가입 신청: 고른 팀에 로그인한 사람을 '승인 대기(pending)'로 등록한다.
+-- 가입 신청: 고른 팀에 로그인한 사람을 '승인 대기(pending)'로 등록한다. (승인된 팀원이 아직 없는 빈 팀이면 바로 팀장)
 -- 예전에 그 팀을 떠난 기록(left)이 있으면 그 행을 승인 대기로 되돌린다. (같은 계정이라 옛 일정의 담당자도 그대로 이어진다)
 create or replace function public.request_join(target_team uuid)
 returns void language plpgsql security definer set search_path = public as $$
@@ -396,6 +396,14 @@ begin
   if not exists (select 1 from public.teams where id = target_team) then raise exception 'no such team'; end if;
   if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
+  -- 승인해 줄 사람이 아무도 없는 팀(기본 팀처럼 처음 만들어 둔 빈 팀)에는 처음 들어온 사람이 바로 팀장이 된다
+  if not exists (select 1 from public.team_members where team_id = target_team and status = 'approved') then
+    insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
+      values (target_team, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved')
+      on conflict (team_id, user_id) do update
+        set status = 'approved', role = 'owner', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
+    return;
+  end if;
   insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
     values (target_team, auth.uid(), p.display_name, p.avatar_url, 'member', 'pending')
     on conflict (team_id, user_id) do update
@@ -610,6 +618,14 @@ begin
     end if;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- 기본 팀: 가입할 때 팀 목록에 처음부터 보이는 팀. 팀 코드는 CASE01 로 고정이다.
+--   · 승인된 팀원이 없는 빈 팀이라, 처음 가입 신청하는 사람이 바로 팀장이 된다. (request_join 참고)
+--   · 이미 있으면(코드가 같은 팀이 있으면) 만들지 않는다. 이름을 나중에 바꿔도 다시 만들어지지 않는다.
+-- ---------------------------------------------------------------------
+insert into public.teams (name, code) values ('상담 사례 관리 팀', 'CASE01')
+  on conflict (code) do nothing;
 
 -- ---------------------------------------------------------------------
 -- 8. API 캐시 새로고침
