@@ -24,9 +24,10 @@ begin
             'browse-demo@example.invalid', '', now(),
             '{"provider":"email","providers":["email"]}', '{"full_name":"홍길동"}', now(), now())
     on conflict (id) do nothing;
-  insert into public.team_members (team_id, user_id, display_name, role, status)
-    values (tid, hid, '홍길동', 'owner', 'approved')
-    on conflict (team_id, user_id) do update set display_name = '홍길동', status = 'approved';
+  -- 홍길동의 프로필 사진: 가상의 사람 그림(SVG)을 주소 안에 그대로 담았다. 저장 공간(Storage)에 올리는 파일이 아니다
+  insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
+    values (tid, hid, '홍길동', 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0iI2NmZThlMCIvPjxwYXRoIGQ9Ik0xNCAxMjhjMi0zMCAyMi00NCA1MC00NHM0OCAxNCA1MCA0NHoiIGZpbGw9IiMzZjdmYTYiLz48cmVjdCB4PSI1NCIgeT0iNjgiIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNlOGI5OGMiLz48ZWxsaXBzZSBjeD0iNjQiIGN5PSI1MiIgcng9IjI1IiByeT0iMjgiIGZpbGw9IiNmMmM5YTAiLz48cGF0aCBkPSJNMzggNTBjLTItMjIgMTItMzQgMjgtMzQgMTYgMCAyOCAxMSAyNiAzNC00LTEwLTEwLTE2LTE4LTE4LTkgNS0yNCA4LTM2IDE4eiIgZmlsbD0iIzJkMmEzMiIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iNTUiIHI9IjIuNiIgZmlsbD0iIzJkMmEzMiIvPjxjaXJjbGUgY3g9Ijc0IiBjeT0iNTUiIHI9IjIuNiIgZmlsbD0iIzJkMmEzMiIvPjxwYXRoIGQ9Ik01NSA2N3E5IDggMTggMCIgc3Ryb2tlPSIjYjU2NTRhIiBzdHJva2Utd2lkdGg9IjIuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+', 'owner', 'approved')
+    on conflict (team_id, user_id) do update set display_name = '홍길동', avatar_url = excluded.avatar_url, status = 'approved';
 
   -- 3) 일정: 담당자는 모두 홍길동의 id
   delete from public.schedules where team_id = tid;
