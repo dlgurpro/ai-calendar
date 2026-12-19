@@ -44,6 +44,27 @@ interface Props {
   onBriefing?: () => void
   /** 내 정보(이름·비밀번호) 수정 */
   onProfile?: () => void
+  /** 지금 로그인한 사람: 이름과 역할(팀장·관리자·팀원), 운영자 여부. 월간·주간·칸반 모든 화면 위쪽에 보여준다 */
+  me?: { name: string; role: 'owner' | 'admin' | 'member'; operator: boolean; root: boolean } | null
+}
+
+const ROLE_LABEL = { owner: '팀장', admin: '관리자', member: '팀원' } as const
+const ROLE_STYLE = {
+  owner: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  admin: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15',
+  member: 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300',
+} as const
+
+/** 내 이름 + 역할 배지 (예: 이혁2 [팀원], 이혁운영자 [팀장] [운영자]) */
+function MeBadge({ me, className = '' }: { me: NonNullable<Props['me']>; className?: string }) {
+  const chip = 'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none'
+  return (
+    <span className={`items-center gap-1 ${className}`} title={`${me.name} · ${ROLE_LABEL[me.role]}${me.operator ? (me.root ? ' · 최고 운영자' : ' · 운영자') : ''}`}>
+      <span className="max-w-[6rem] truncate text-xs font-semibold text-slate-700 dark:text-neutral-200">{me.name}</span>
+      <span className={`${chip} ${ROLE_STYLE[me.role]}`}>{ROLE_LABEL[me.role]}</span>
+      {me.operator && <span className={`${chip} bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300`}>{me.root ? '최고 운영자' : '운영자'}</span>}
+    </span>
+  )
 }
 
 const VIEWS: [View, string][] = [
@@ -58,9 +79,12 @@ export function TopBar(p: Props) {
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-700 md:px-4 [@media(max-height:480px)]:py-1.5">
       {/* 폰(좁은 화면): 팀 이름을 맨 위 한 줄로 항상 표시. 640px 이상은 아래 로고 옆에 표시 */}
       {p.teamName && (
-        <p title={p.teamName} className="-mb-1 w-full truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:hidden">
-          {p.teamName}
-        </p>
+        <div className="-mb-1 flex w-full items-center justify-between gap-2 sm:hidden">
+          <p title={p.teamName} className="min-w-0 truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200">
+            {p.teamName}
+          </p>
+          {p.me && <MeBadge me={p.me} className="flex shrink-0" />}
+        </div>
       )}
       {/* 좌측 */}
       <div className="flex items-center gap-2">
@@ -104,6 +128,7 @@ export function TopBar(p: Props) {
 
       {/* 우측 */}
       <div className="ml-auto flex items-center gap-1.5 sm:ml-0">
+        {p.me && <MeBadge me={p.me} className="mr-1 hidden sm:flex" />}
         <button
           onClick={() => p.onHideDone(!p.hideDone)}
           data-tip={p.hideDone ? '완료된 일정 다시 보기' : '완료된 일정 숨기기'}

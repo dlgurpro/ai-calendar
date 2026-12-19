@@ -85,6 +85,12 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const today = todayStr()
   // 오늘의 브리핑: 앱을 하루 처음 열면 자동으로 뜸. 닫으면 오늘은 다시 안 뜨고, '다시 보지 않기'로 자동 표시를 끌 수 있음
   const me = useMyName(teamId)
+  /** 내가 최고 운영자인지 (운영자 목록에서 내 줄의 is_root). 운영자일 때만 확인한다 */
+  const [isRoot, setIsRoot] = useState(false)
+  useEffect(() => {
+    if (!supabase || guest || !isOp || !me.id) return
+    supabase.rpc('list_operators').then(({ data }) => setIsRoot(((data ?? []) as { user_id: string; is_root: boolean }[]).some((o) => o.user_id === me.id && o.is_root)))
+  }, [guest, isOp, me.id])
   const [briefOpen, setBriefOpen] = useState(false)
   const [briefAuto, setBriefAutoRaw] = useState(() => localStorage.getItem('briefing-off') !== '1')
   const setBriefAuto = (on: boolean) => {
@@ -246,6 +252,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onWho={setWho}
         whoOptions={whoOptions}
         meId={me.id}
+        me={supabase && !guest && me.name && pending.loaded ? { name: me.name, role: pending.owner ? 'owner' : pending.canApprove ? 'admin' : 'member', operator: isOp, root: isRoot } : null}
         hideDone={hideDone}
         onHideDone={setHideDone}
         query={query}
