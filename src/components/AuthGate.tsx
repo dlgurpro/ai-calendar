@@ -213,7 +213,15 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         >
           로그인 없이 둘러보기 (보기만 가능)
         </button>
-        <button className="w-full text-xs text-slate-400" onClick={() => (setSignup(!signup), setMsg(''))}>
+        <button className="w-full text-xs text-slate-400" onClick={() => {
+          // 로그인 ↔ 회원가입을 바꿀 때 입력해 둔 값을 모두 지운다 (이메일·비밀번호가 다른 화면에 남지 않게)
+          setSignup(!signup)
+          setName('')
+          setEmail('')
+          setPw('')
+          setCode('')
+          setMsg('')
+        }}>
           {signup ? '이미 계정이 있어요' : '처음이에요 (회원가입)'}
         </button>
         {signup && <p className="text-center text-xs text-slate-400">팀장에게 받은 가입 코드를 넣으면 그 팀에 가입 신청돼요. 팀장이 승인하면 사용할 수 있어요.</p>}
