@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, ShieldCheck, UserCircle2, UserPlus, Users, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
@@ -73,6 +74,57 @@ const VIEWS: [View, string][] = [
   ['week', '주간'],
   ['board', '칸반 보드'],
 ]
+
+/** 내 정보 버튼: 누르면 '내 정보 수정'과 '로그아웃'이 있는 작은 메뉴가 열린다. 폰에서 내 정보를 누르려다 로그아웃이 눌리는 일이 없게, 로그아웃은 메뉴 안에 둔다 */
+function AccountMenu({ onProfile, onSignOut }: { onProfile: () => void; onSignOut?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', down)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
+  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-neutral-700'
+  return (
+    <div ref={box} className="relative">
+      <button onClick={() => setOpen(!open)} aria-label="내 계정" aria-expanded={open} data-tip={open ? undefined : '내 계정'} className={`grid h-7 w-7 place-items-center rounded-full text-slate-500 ${open ? 'bg-slate-200 dark:bg-neutral-600' : 'bg-slate-100 dark:bg-neutral-800'}`}>
+        <UserCircle2 size={14} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 w-40 rounded-xl bg-white p-1 shadow-xl ring-1 ring-black/10 dark:bg-neutral-800 dark:ring-white/10">
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onProfile()
+            }}
+            className={item}
+          >
+            <UserCircle2 size={15} /> 내 정보
+          </button>
+          {onSignOut && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onSignOut()
+              }}
+              className={`${item} text-rose-500`}
+            >
+              <LogOut size={15} /> 로그아웃
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function TopBar(p: Props) {
   const searching = p.query !== ''
@@ -187,15 +239,14 @@ export function TopBar(p: Props) {
         <button onClick={p.onDark} aria-label="다크모드" data-tip={p.dark ? '라이트 모드' : '다크 모드'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
           {p.dark ? <Sun size={14} /> : <Moon size={14} />}
         </button>
-        {p.onProfile && (
-          <button onClick={p.onProfile} aria-label="내 정보" data-tip="내 정보" className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
-            <UserCircle2 size={14} />
-          </button>
-        )}
-        {p.onSignOut && (
-          <button onClick={p.onSignOut} aria-label={p.guest ? '로그인 화면으로' : '로그아웃'} data-tip={p.guest ? '로그인 화면으로' : '로그아웃'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
-            <LogOut size={14} />
-          </button>
+        {p.onProfile ? (
+          <AccountMenu onProfile={p.onProfile} onSignOut={p.onSignOut} />
+        ) : (
+          p.onSignOut && (
+            <button onClick={p.onSignOut} aria-label={p.guest ? '로그인 화면으로' : '로그아웃'} data-tip={p.guest ? '로그인 화면으로' : '로그아웃'} className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800">
+              <LogOut size={14} />
+            </button>
+          )
         )}
         <button onClick={p.onDrawer} aria-label="사이드 패널" data-tip="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
           <PanelRight size={14} />
