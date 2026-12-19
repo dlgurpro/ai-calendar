@@ -74,7 +74,8 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal, 
         <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && !disabled && (
-        <ul role="listbox" aria-multiselectable className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-neutral-600 dark:bg-neutral-800">
+        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg dark:border-neutral-600 dark:bg-neutral-800">
+        <ul role="listbox" aria-multiselectable className="max-h-48 overflow-y-auto p-1">
           {all.length === 0 && <li className="px-3 py-2 text-xs text-slate-400">팀원이 없어요</li>}
           {/* 팀을 떠난 팀원은 이미 담당자로 지정돼 있을 때만 보여준다 (새로 고를 수는 없고 빼기만 가능) */}
           {all.filter((m) => !m.left || value.includes(m.id)).map((m) => {
@@ -90,6 +91,11 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal, 
             )
           })}
         </ul>
+        {/* 여러 명을 고를 수 있어 저절로 접히지 않으므로 닫는 버튼을 둔다 */}
+        <button type="button" onClick={() => setOpen(false)} className="w-full border-t border-slate-200 bg-slate-50 py-2 text-sm font-semibold text-brand-600 hover:bg-slate-100 dark:border-neutral-600 dark:bg-neutral-700/50 dark:text-brand-300">
+          {value.length > 0 ? `선택 완료 (${value.length}명)` : '닫기'}
+        </button>
+        </div>
       )}
     </div>
   )
