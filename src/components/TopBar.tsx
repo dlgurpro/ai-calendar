@@ -202,6 +202,9 @@ export function TopBar(p: Props) {
             <UserCircle2 size={14} />
           </button>
         )}
+        <button onClick={p.onDrawer} aria-label="사이드 패널" data-tip="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
+          <PanelRight size={14} />
+        </button>
         {/* 로그아웃은 다른 버튼과 멀리 떨어뜨려 맨 끝에 둔다(폰에서 내 정보를 누르려다 눌리지 않게) */}
         {p.onSignOut && (
           <>
@@ -216,9 +219,6 @@ export function TopBar(p: Props) {
             </button>
           </>
         )}
-        <button onClick={p.onDrawer} aria-label="사이드 패널" data-tip="사이드 패널" className="hidden h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-neutral-800 md:grid xl:hidden">
-          <PanelRight size={14} />
-        </button>
       </div>
 
       {/* 종류 필터 칩: 화면이 넓어져도 위로 올라가지 않고 항상 아랫줄에 둔다 */}
