@@ -46,6 +46,7 @@ create table if not exists public.teams (
   code text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 6)),  -- 짧은 팀 코드 (예: 3F2A9C)
   -- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둔 팀인지. 둘러보기팀(코드 BROWSE) 하나만 true 다
   is_public boolean not null default false,
+  created_by uuid references auth.users(id) on delete set null,   -- 이 팀을 만든 사람(운영자·팀장). 첫 팀장이 들어오기 전까지 가입 코드를 다시 볼 수 있게 한다
   created_at timestamptz not null default now()
 );
 -- 둘러보기로 열 수 있는 팀은 하나뿐이다 (둘러보기팀 고정). 두 번째 팀을 켜려고 하면 오류가 난다
@@ -414,7 +415,7 @@ begin
   if not public.can_manage_operators() then raise exception 'only the operator or an owner can create teams'; end if;
   if nm = '' then raise exception 'name is empty'; end if;
   if char_length(nm) > 30 then raise exception 'name too long'; end if;
-  insert into public.teams (name) values (nm) returning id into tid;
+  insert into public.teams (name, created_by) values (nm, auth.uid()) returning id into tid;
   select tc.code into c from public.team_codes tc where tc.team_id = tid;
   return query select tid, c;
 end $$;
@@ -428,6 +429,18 @@ language sql security definer stable set search_path = public as $$
     from public.teams t join public.team_codes tc on tc.team_id = t.id
    where public.is_app_admin() and not t.is_public
    order by t.created_at;
+$$;
+
+-- 내가 만든 팀 중 첫 팀장이 아직 들어오지 않은 팀의 이름·가입 코드. (만들 때 한 번 보고 놓쳤어도 다시 볼 수 있게)
+--   첫 팀장이 들어오면 이 목록에서 빠진다. 그 뒤 코드는 그 팀의 팀장과 운영자만 본다.
+create or replace function public.list_created_teams()
+returns table (id uuid, name text, code text)
+language sql security definer stable set search_path = public as $$
+  select t.id, t.name, tc.code
+    from public.teams t join public.team_codes tc on tc.team_id = t.id
+   where t.created_by = auth.uid() and not t.is_public
+     and not exists (select 1 from public.team_members m where m.team_id = t.id and m.status = 'approved')
+   order by t.created_at desc;
 $$;
 
 -- 내 팀의 가입 코드: 그 팀의 팀장만 본다.
@@ -446,6 +459,9 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if public.is_app_admin() and target_team is not null then
     tid := target_team;
+  elsif target_team is not null and exists (select 1 from public.teams t where t.id = target_team and t.created_by = auth.uid()
+        and not exists (select 1 from public.team_members m where m.team_id = t.id and m.status = 'approved')) then
+    tid := target_team;   -- 내가 만든 팀이고 아직 팀원이 한 명도 없을 때
   else
     select team_id into tid from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved';
   end if;
@@ -584,9 +600,9 @@ do $$ begin
 exception when undefined_object then null;   -- supabase_auth_admin 이 없는 환경(Supabase 가 아닌 곳)에서는 건너뛴다
 end $$;
 revoke execute on function public.create_team(text), public.list_teams_admin(), public.my_team_code(), public.regenerate_team_code(uuid),
-  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text) from public, anon;
+  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text), public.list_created_teams() from public, anon;
 grant execute on function public.create_team(text), public.list_teams_admin(), public.my_team_code(), public.regenerate_team_code(uuid),
-  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text) to authenticated;
+  public.list_operators(), public.add_operator(text), public.remove_operator(uuid), public.request_join(text), public.list_created_teams() to authenticated;
 
 -- 팀 떠나기: 승인 대기 중이면 신청을 취소(행 삭제)하고, 승인된 팀원이면 status = 'left' 로 바꾼다.
 --   · 떠나도 그 팀 일정에 지정된 담당자(내 id)는 그대로 남는다. 바꾸려면 그 팀의 팀장이 바꾼다.

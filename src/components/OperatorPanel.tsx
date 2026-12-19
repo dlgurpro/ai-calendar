@@ -42,6 +42,8 @@ const btnCls = 'shrink-0 rounded-xl bg-slate-800 px-4 text-sm font-semibold text
 /** 운영자 도구: 새 팀 만들기(+가입 코드), 모든 팀의 코드(운영자만), 운영자 지정·해제(운영자·팀장). 운영자는 팀 일정을 보지 못한다 */
 export function OperatorPanel({ isOp }: { isOp: boolean }) {
   const [teams, setTeams] = useState<TeamRow[] | null>(null)
+  /** 내가 만든 팀 중 첫 팀장이 아직 안 들어온 팀 (코드를 다시 볼 수 있게) */
+  const [mine, setMine] = useState<{ id: string; name: string; code: string }[]>([])
   const [ops, setOps] = useState<OpRow[] | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -55,6 +57,8 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
       const { data } = await sb.rpc('list_teams_admin')
       setTeams((data ?? []) as TeamRow[])
     }
+    const { data: m } = await sb.rpc('list_created_teams')
+    setMine((m ?? []) as { id: string; name: string; code: string }[])
     const { data: o } = await sb.rpc('list_operators')
     setOps((o ?? []) as OpRow[])
   }, [isOp])
@@ -73,7 +77,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
     setName('')
     load()
   }
-  const regen = async (t: TeamRow) => {
+  const regen = async (t: { id: string; name: string }) => {
     if (!confirm(`‘${t.name}’ 팀의 가입 코드를 새로 만들까요?\n\n예전 코드는 바로 쓸 수 없게 돼요. 이미 가입한 팀원에게는 영향이 없어요.`)) return
     const { error } = await supabase!.rpc('regenerate_team_code', { target_team: t.id })
     if (error) setMsg(err(error.message))
@@ -110,6 +114,24 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
           <p className="mb-1 font-semibold text-emerald-700 dark:text-emerald-300">‘{made.name}’ 팀을 만들었어요. 가입 코드</p>
           <CodeLine code={made.code} />
         </div>
+      )}
+
+      {mine.length > 0 && (
+        <>
+          <h3 className="mb-1 mt-5 text-sm font-bold">내가 만든 팀 · 첫 팀장 대기 중</h3>
+          <p className="mb-2 text-xs text-slate-400">아직 아무도 가입하지 않은 팀의 가입 코드예요. 첫 팀장이 가입하면 이 목록에서 사라져요.</p>
+          <ul className="space-y-1.5">
+            {mine.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold">{t.name}</p>
+                <CodeLine code={t.code} />
+                <button onClick={() => regen(t)} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
+                  <RefreshCw size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {isOp && (
