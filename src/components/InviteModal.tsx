@@ -138,6 +138,9 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   const [me, setMe] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
+  /** 내보내기 확인 창: 그 사람이 맡은 미완료 일정 수(null = 세는 중)와 넘겨받을 사람 */
+  const [open, setOpen] = useState<number | null>(null)
+  const [to, setTo] = useState('')
 
   const load = async () => {
     const sb = supabase!
@@ -149,6 +152,16 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   useEffect(() => {
     load()
   }, [refresh])
+
+  /** 내보내기 확인 창을 열 때 그 사람의 미완료(할 일·진행 중) 일정 수를 센다 */
+  const openRemove = async (uid: string) => {
+    if (confirm === 'rm:' + uid) return setConfirm(null)
+    setConfirm('rm:' + uid)
+    setTo('')
+    setOpen(null)
+    const { count } = await supabase!.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [uid]).neq('status', 'done')
+    setOpen(count ?? 0)
+  }
 
   const run = async (fn: 'set_member_role' | 'transfer_owner' | 'remove_member', args: Record<string, string>) => {
     setMsg('')
@@ -182,18 +195,36 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                 <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
                   팀장 넘기기
                 </button>
-                <button onClick={() => setConfirm(confirm === 'rm:' + r.user_id ? null : 'rm:' + r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
+                <button onClick={() => openRemove(r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
                   내보내기
                 </button>
               </div>
               {confirm === 'rm:' + r.user_id && (
                 <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
-                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀에서 내보낼까요? 계정은 그대로 남지만 더 이상 이 팀의 일정을 볼 수 없고, 맡고 있던 담당 일정은 그대로 남아요(팀장이 바꿀 수 있어요).</p>
+                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 팀에서 내보낼까요? 계정은 그대로 남지만 더 이상 이 팀의 일정을 볼 수 없어요. 완료된 지난 일정에는 이름이 그대로 남아요.</p>
+                  {open === null ? (
+                    <p className="mt-2 text-slate-500">맡은 일정을 세는 중…</p>
+                  ) : open > 0 ? (
+                    <label className="mt-2 block text-slate-600 dark:text-neutral-300">
+                      완료되지 않은 담당 일정 <b>{open}건</b>을 넘길 사람
+                      <select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800">
+                        <option value="">넘기지 않음 (담당자 그대로)</option>
+                        {rows.filter((x) => x.user_id !== r.user_id).map((x) => (
+                          <option key={x.user_id} value={x.user_id}>
+                            {x.display_name}
+                            {x.user_id === me ? ' (나)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="mt-2 text-slate-500">완료되지 않은 담당 일정은 없어요.</p>
+                  )}
                   <div className="mt-2 flex gap-2">
                     <button onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                       취소
                     </button>
-                    <button onClick={() => run('remove_member', { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                    <button onClick={() => run('remove_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
                       팀에서 내보내기
                     </button>
                   </div>

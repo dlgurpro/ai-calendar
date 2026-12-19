@@ -535,15 +535,28 @@ end $$;
 -- 팀원 삭제(내보내기): 팀장만 가능. 행을 지우지 않고 status = 'left' 로 바꾼다(옛 일정의 담당자 이름이 계속 보이게).
 --   · 팀장 자신은 내보낼 수 없다(팀장 넘기기를 먼저). 내보낸 사람의 담당 일정은 그대로 남고 바꾸는 건 팀장이 한다.
 --   · 내보내진 사람은 다음에 앱을 열면 팀 선택 화면이 나와 다른 팀을 고르거나 새 팀을 만들 수 있다.
-create or replace function public.remove_member(member_user_id uuid)
+--   · handover_to 를 주면 내보내는 사람이 맡은 '완료되지 않은' 일정(할 일·진행 중)의 담당자를 그 사람으로 바꾼다
+--     (그 사람이 이미 담당이면 중복 없이 한 번만). 완료된 지난 일정은 기록으로 남겨 이름을 그대로 둔다.
+drop function if exists public.remove_member(uuid);   -- 예전 모양(인자 1개)이 남아 있으면 호출이 모호해지므로 지운다
+create or replace function public.remove_member(member_user_id uuid, handover_to uuid default null)
 returns void language plpgsql security definer set search_path = public as $$
+declare tid uuid;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if member_user_id = auth.uid() then raise exception 'cannot remove yourself'; end if;
-  update public.team_members set status = 'left', role = 'member'
-    where user_id = member_user_id and status = 'approved' and role <> 'owner'
-      and public.is_team_owner(team_id);
-  if not found then raise exception 'only the owner can remove an approved member'; end if;
+  select team_id into tid from public.team_members
+    where user_id = member_user_id and status = 'approved' and role <> 'owner' and public.is_team_owner(team_id);
+  if tid is null then raise exception 'only the owner can remove an approved member'; end if;
+  if handover_to is not null then
+    if handover_to = member_user_id
+       or not exists (select 1 from public.team_members where team_id = tid and user_id = handover_to and status = 'approved') then
+      raise exception 'invalid handover target';
+    end if;
+    update public.schedules
+       set assignee_ids = (select array_agg(distinct x) from unnest(array_remove(assignee_ids, member_user_id) || handover_to) x)
+     where team_id = tid and member_user_id = any (assignee_ids) and status <> 'done';
+  end if;
+  update public.team_members set status = 'left', role = 'member' where team_id = tid and user_id = member_user_id;
 end $$;
 
 -- 팀장 넘기기: 팀장만 가능. 승인된 팀원 한 명을 새 팀장으로 올리고, 지금 팀장은 일반 팀원이 된다.
