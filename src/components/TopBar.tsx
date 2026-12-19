@@ -181,12 +181,13 @@ export function TopBar(p: Props) {
           >
             <option value="all">전체 담당자</option>
             {p.meId && <option value={p.meId}>내 담당</option>}
-            <option value="none">담당자 없음</option>
             {p.whoOptions.filter((m) => m.id !== p.meId).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
+            {/* 팀원이 늘어도 '담당자 없음'은 항상 맨 마지막에 둔다 */}
+            <option value="none">담당자 없음</option>
           </select>
         </label>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-neutral-700" />
