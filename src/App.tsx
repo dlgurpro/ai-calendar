@@ -355,7 +355,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           onClose={() => setBriefOpen(false)}
         />
       )}
-      {profileOpen && teamId && <ProfileModal onClose={() => setProfileOpen(false)} />}
+      {profileOpen && teamId && <ProfileModal teamName={teamName} onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}

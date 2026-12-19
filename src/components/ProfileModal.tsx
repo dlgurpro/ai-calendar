@@ -8,8 +8,8 @@ const KO: Record<string, string> = {
   'the owner must transfer ownership first': '팀장은 먼저 다른 팀원에게 팀장을 넘겨야 팀을 옮길 수 있어요. (초대·가입 관리 창에서 팀장 넘기기)',
 }
 
-/** 내 정보 수정: 이름 바꾸기 + 비밀번호 바꾸기 (Supabase 모드 전용) */
-export function ProfileModal({ onClose }: { onClose: () => void }) {
+/** 내 정보 수정: 팀 이름 확인 + 이름 바꾸기 + 비밀번호 바꾸기 (Supabase 모드 전용) */
+export function ProfileModal({ teamName, onClose }: { teamName?: string | null; onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [orig, setOrig] = useState('')
   const [name, setName] = useState('')
@@ -69,6 +69,9 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
 
         <label className="mb-1 block text-xs font-semibold text-slate-500">이메일</label>
         <p className="mb-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-neutral-800">{email || '…'}</p>
+
+        <label className="mb-1 block text-xs font-semibold text-slate-500">팀</label>
+        <p className="mb-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-neutral-800">{teamName || '…'}</p>
 
         <label className="mb-1 block text-xs font-semibold text-slate-500">이름 (팀원에게 보이는 이름)</label>
         <input value={name} onChange={(e) => (setName(e.target.value), setOk(false))} onKeyDown={(e) => e.key === 'Enter' && save()} maxLength={20} className={field} />
