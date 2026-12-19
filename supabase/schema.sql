@@ -67,7 +67,7 @@ create table if not exists public.teams (
   id uuid primary key default gen_random_uuid(),
   name text not null,                 -- 팀 이름 (같은 이름의 팀이 있을 수 있어서 code 로 구분한다)
   code text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 6)),  -- 짧은 팀 코드 (예: 3F2A9C)
-  -- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둘지. 기본은 꺼져 있고(false) 켜는 법은 5번 맨 아래 참고
+  -- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둔 팀인지. 둘러보기팀(코드 BROWSE) 하나만 true 다
   is_public boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -359,6 +359,7 @@ language sql security definer stable set search_path = public as $$
          (select count(*) from public.team_members m where m.team_id = t.id and m.status = 'approved')
     from public.teams t
    where auth.uid() is not null
+     and not t.is_public          -- 둘러보기팀은 가입 목록에 보이지 않는다
    order by t.name, t.created_at;
 $$;
 revoke execute on function public.list_teams() from public, anon;
@@ -394,6 +395,7 @@ declare p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if not exists (select 1 from public.teams where id = target_team) then raise exception 'no such team'; end if;
+  if exists (select 1 from public.teams where id = target_team and is_public) then raise exception 'the browse team cannot be joined'; end if;
   if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
   -- 승인해 줄 사람이 아무도 없는 팀(기본 팀처럼 처음 만들어 둔 빈 팀)에는 처음 들어온 사람이 바로 팀장이 된다
