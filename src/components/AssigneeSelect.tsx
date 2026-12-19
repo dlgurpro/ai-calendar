@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import type { Member } from '../lib/types'
+import { Initials } from './Assignees'
 
 /** 팀원 사진(없으면 이름 끝 두 글자 동그라미) */
 export function MemberFace({ m, size = 24 }: { m: Member; size?: number }) {
-  const style = { width: size, height: size, fontSize: size * 0.4 }
+  const style = { width: size, height: size }
   if (m.avatar_url) return <img src={m.avatar_url} alt="" referrerPolicy="no-referrer" style={style} className="shrink-0 rounded-full object-cover" />
-  return (
-    <span style={style} className="grid shrink-0 place-items-center rounded-full bg-slate-200 font-semibold text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">
-      {m.name.length >= 3 ? m.name.slice(-2) : m.name}
-    </span>
-  )
+  return <Initials name={m.name} size={size} />
 }
 
 interface Props {

@@ -1,5 +1,6 @@
 import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, ShieldCheck, UserCircle2, UserPlus, Users, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
+import { Initials } from './Assignees'
 
 export type View = 'month' | 'week' | 'board'
 /** 'all' 또는 라벨 id */
@@ -62,7 +63,7 @@ function MeBadge({ me, className = '' }: { me: NonNullable<Props['me']>; classNa
   const chip = 'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none'
   return (
     <span className={`items-center gap-1 ${className}`} title={`${me.name}${me.jobTitle ? ' ' + me.jobTitle : ''} · ${ROLE_LABEL[me.role]}${me.operator ? (me.root ? ' · 최고 운영자' : ' · 운영자') : ''}`}>
-      {me.avatarUrl && <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-neutral-600" />}
+      {me.avatarUrl ? <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-neutral-600" /> : <Initials name={me.name} size={24} />}
       <span className="max-w-[6rem] truncate text-xs font-semibold text-slate-700 dark:text-neutral-200">{me.name}</span>
       {me.jobTitle && <span className="max-w-[5rem] truncate text-xs text-slate-500 dark:text-neutral-400">{me.jobTitle}</span>}
       <span className={`${chip} ${ROLE_STYLE[me.role]}`}>{ROLE_LABEL[me.role]}</span>
