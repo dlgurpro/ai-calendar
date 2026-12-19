@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarCheck2, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OperatorPanel } from './OperatorPanel'
@@ -27,12 +27,40 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     return () => data.subscription.unsubscribe()
   }, [sb])
 
-  /** 내 팀 소속 상태를 확인: 승인됨 / 승인 대기 / 어느 팀에도 없음(팀을 고르거나 새로 만든다). 떠난 팀(left)은 소속으로 치지 않는다 */
+  /** 가입 화면에서 넣은 가입 코드로 자동 가입 신청하는 중인 작업. check 가 동시에 두 번 불려도(개발 모드의 이중 실행 등) 신청은 한 번만 보낸다.
+   *  코드는 일회용이라 두 번째 신청은 항상 '맞지 않음'이 되어, 이미 가입됐는데도 코드 입력 화면이 잠깐 나오는 문제가 생기기 때문이다 */
+  const autoJoin = useRef<Promise<boolean> | null>(null)
+
+  const readMembership = useCallback(async () => {
+    const { data, error: err } = await sb.from('team_members').select('team_id,status').eq('user_id', uid!).in('status', ['approved', 'pending']).limit(1)
+    return { row: data?.[0], err }
+  }, [uid, sb])
+
+  /** 내 팀 소속 상태를 확인: 승인됨 / 승인 대기 / 어느 팀에도 없음(가입 코드를 넣는다). 떠난 팀(left)은 소속으로 치지 않는다 */
   const check = useCallback(async () => {
     if (!uid) return
-    const { data, error: err } = await sb.from('team_members').select('team_id,status').eq('user_id', uid).in('status', ['approved', 'pending']).limit(1)
+    let { row, err } = await readMembership()
     if (err) return setError(err.message)
-    const row = data?.[0]
+    let codeFailed = false
+    if (!row) {
+      // 가입 화면에서 넣은 가입 코드가 있으면 그 코드로 자동 가입 신청한다 (동시에 여러 번 불려도 한 번만)
+      const { data: u } = await sb.auth.getUser()
+      const code = u.user?.user_metadata?.join_code as string | undefined
+      if (code || autoJoin.current) {
+        if (!autoJoin.current) {
+          autoJoin.current = (async () => {
+            const { data: r, error: e } = await sb.rpc('request_join', { join_code: code })
+            await sb.auth.updateUser({ data: { join_code: null } })
+            return !e && r === 'ok'
+          })().finally(() => setTimeout(() => (autoJoin.current = null), 3000))
+        }
+        const ok = await autoJoin.current
+        // 신청 결과와 상관없이 지금 소속을 다시 읽는다 (다른 호출이 먼저 가입시켰을 수 있다)
+        ;({ row, err } = await readMembership())
+        if (err) return setError(err.message)
+        codeFailed = !ok && !row
+      }
+    }
     if (row?.status === 'approved') {
       setTeamId(row.team_id)
       setState('approved')
@@ -40,18 +68,10 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     } else if (row) {
       setState('pending')
     } else {
-      // 가입 화면에서 넣은 가입 코드가 있으면 한 번만 그 코드로 자동 가입 신청한다
-      const { data: u } = await sb.auth.getUser()
-      const code = u.user?.user_metadata?.join_code as string | undefined
-      if (code) {
-        const { data: r, error: e } = await sb.rpc('request_join', { join_code: code })
-        await sb.auth.updateUser({ data: { join_code: null } })
-        if (!e && r === 'ok') return check()
-        setJoinMsg('가입 화면에서 넣은 가입 코드가 맞지 않아요. 팀장에게 코드를 다시 받아 입력해 주세요.')
-      }
+      if (codeFailed) setJoinMsg('가입 화면에서 넣은 가입 코드가 맞지 않아요. 팀장에게 코드를 다시 받아 입력해 주세요.')
       setState('choose')
     }
-  }, [uid, sb])
+  }, [uid, sb, readMembership])
 
   useEffect(() => {
     setOp(null)
