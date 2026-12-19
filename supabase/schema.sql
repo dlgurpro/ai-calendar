@@ -377,6 +377,12 @@ returns text language sql volatile set search_path = public, extensions as $$
   select upper(encode(gen_random_bytes(2), 'hex')) || '-' || upper(encode(gen_random_bytes(3), 'hex'));
 $$;
 
+-- 가입 코드 비교용: 대소문자, 하이픈, 공백을 무시한다 (3f2a-9c41d7 / 3F2A9C41D7 / 3F2A 9C41D7 모두 같은 코드)
+create or replace function public.norm_join_code(t text)
+returns text language sql immutable set search_path = public as $$
+  select regexp_replace(upper(coalesce(t, '')), '[^A-Z0-9]', '', 'g');
+$$;
+
 -- 팀을 만들면 가입 코드가 자동으로 생긴다
 create or replace function public.teams_make_code()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -513,12 +519,12 @@ end $$;
 --   틀린 시도를 기록해야 하므로 틀렸을 때는 오류를 내지 않고 null 을 돌려준다.(오류를 내면 기록도 함께 취소된다)
 create or replace function public.join_code_team(code_in text)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid; c text := upper(btrim(coalesce(code_in, '')));
+declare tid uuid; c text := public.norm_join_code(code_in);
 begin
   if (select count(*) from public.join_attempts where user_id = auth.uid() and tried_at > now() - interval '10 minutes') >= 5 then
     raise exception 'too many attempts';
   end if;
-  select tc.team_id into tid from public.team_codes tc join public.teams t on t.id = tc.team_id where tc.code = c and not t.is_public;
+  select tc.team_id into tid from public.team_codes tc join public.teams t on t.id = tc.team_id where public.norm_join_code(tc.code) = c and not t.is_public;
   if tid is null then
     delete from public.join_attempts where tried_at < now() - interval '1 day';
     insert into public.join_attempts (user_id) values (auth.uid());
@@ -571,7 +577,7 @@ create or replace function public.check_join_code(code_in text)
 returns boolean language sql security definer stable set search_path = public as $$
   select exists (
     select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id
-     where tc.code = upper(btrim(coalesce(code_in, ''))) and not t.is_public
+     where public.norm_join_code(tc.code) = public.norm_join_code(code_in) and not t.is_public
   );
 $$;
 revoke execute on function public.check_join_code(text) from public;
@@ -583,10 +589,10 @@ grant execute on function public.check_join_code(text) to anon, authenticated;
 --   · 대시보드 Authentication → Hooks → Before User Created 에서 이 함수를 고른다.
 create or replace function public.hook_before_user_created(event jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare c text := upper(btrim(coalesce(event->'user'->'user_metadata'->>'join_code', '')));
+declare c text := public.norm_join_code(event->'user'->'user_metadata'->>'join_code');
 begin
   if not exists (select 1 from public.app_admins) then return '{}'::jsonb; end if;
-  if exists (select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id where tc.code = c and not t.is_public) then
+  if exists (select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id where public.norm_join_code(tc.code) = c and not t.is_public) then
     return '{}'::jsonb;
   end if;
   return jsonb_build_object('error', jsonb_build_object('http_code', 400, 'message', '가입 코드가 맞지 않아요.'));
