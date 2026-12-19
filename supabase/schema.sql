@@ -429,6 +429,20 @@ begin
   end if;
 end $$;
 
+-- 팀 옮기기: 지금 팀을 떠나는 것과 고른 팀에 가입 신청하는 것을 한 번에 처리한다.
+--   · 중간에 하나라도 실패하면(팀장이라 못 떠나는 경우 등) 전체가 취소되어 원래 팀에 그대로 남는다.
+--   · 떠난 팀의 기록은 leave_team 처럼 status = 'left' 로 남는다.
+create or replace function public.switch_team(target_team uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare cur uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select team_id into cur from public.team_members where user_id = auth.uid() and status <> 'left';
+  if cur = target_team then raise exception 'already in this team'; end if;
+  perform public.leave_team();
+  perform public.request_join(target_team);
+end $$;
+
 -- 신청 승인: 팀장·관리자만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
 create or replace function public.approve_member(member_user_id uuid)
 returns void language plpgsql security definer set search_path = public as $$

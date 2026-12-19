@@ -6,10 +6,11 @@ const KO: Record<string, string> = {
   'name already used': '같은 이름의 팀원이 이미 있어요. 다른 이름을 써 주세요.',
   'name is empty': '이름을 입력하세요.',
   'the owner must transfer ownership first': '팀장은 먼저 다른 팀원에게 팀장을 넘겨야 팀을 옮길 수 있어요. (초대·가입 관리 창에서 팀장 넘기기)',
+  'already in this team': '지금 속한 팀이에요. 다른 팀을 골라 주세요.',
 }
 
 /** 내 정보 수정: 팀 이름 확인 + 이름 바꾸기 + 비밀번호 바꾸기 (Supabase 모드 전용) */
-export function ProfileModal({ teamName, onClose }: { teamName?: string | null; onClose: () => void }) {
+export function ProfileModal({ teamId, teamName, onClose }: { teamId?: string | null; teamName?: string | null; onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [orig, setOrig] = useState('')
   const [name, setName] = useState('')
@@ -82,7 +83,7 @@ export function ProfileModal({ teamName, onClose }: { teamName?: string | null; 
         </button>
 
         <ChangePassword />
-        <LeaveTeam />
+        <SwitchTeam currentTeamId={teamId ?? null} />
       </div>
     </div>
   )
@@ -139,27 +140,65 @@ export function ChangePassword() {
   )
 }
 
-/** 다른 팀으로 옮기기: 지금 팀을 떠난 뒤 팀 선택 화면으로 돌아간다. 떠나도 이 팀 일정에 지정된 내 담당은 그대로 남는다 */
-function LeaveTeam() {
+interface TeamRow { id: string; code: string; name: string; member_count: number }
+
+/** 다른 팀으로 옮기기: 옮길 팀을 먼저 고르면 지금 팀을 떠나는 것과 가입 신청이 한 번에 처리된다(실패하면 원래 팀에 그대로 남음).
+ *  떠나도 이 팀 일정에 지정된 내 담당은 그대로 남는다(그 팀 팀장이 바꿀 수 있음). 옮긴 팀에서는 팀장이 승인해야 쓸 수 있다 */
+function SwitchTeam({ currentTeamId }: { currentTeamId: string | null }) {
+  const [open, setOpen] = useState(false)
+  const [teams, setTeams] = useState<TeamRow[] | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const run = async () => {
-    if (!confirm('지금 팀을 떠나 다른 팀으로 옮길까요?\n\n이 팀에 지정된 내 담당 일정은 그대로 남고(팀장이 바꿀 수 있어요), 이 팀의 일정은 더 이상 볼 수 없어요.')) return
+
+  const show = async () => {
+    setOpen(true)
+    setMsg('')
+    const { data, error } = await supabase!.rpc('list_teams')
+    if (error) setMsg('팀 목록을 불러오지 못했어요: ' + error.message)
+    setTeams(((data ?? []) as TeamRow[]).filter((t) => t.id !== currentTeamId))
+  }
+  const move = async (t: TeamRow) => {
+    if (!confirm(`‘${t.name}’ 팀으로 옮길까요?\n\n지금 팀을 떠나 그 팀에 가입 신청해요. 지금 팀에 지정된 내 담당 일정은 그대로 남고(팀장이 바꿀 수 있어요), 이 팀의 일정은 더 이상 볼 수 없어요. 새 팀에서는 팀장이 승인해야 쓸 수 있어요.`)) return
     setBusy(true)
     setMsg('')
-    const { error } = await supabase!.rpc('leave_team')
+    const { error } = await supabase!.rpc('switch_team', { target_team: t.id })
     if (error) {
       setBusy(false)
       return setMsg(KO[error.message] ?? error.message)
     }
-    location.reload() // 어느 팀에도 속하지 않은 상태가 되어 팀 선택 화면이 나온다
+    location.reload() // 새 팀의 승인 대기(또는 빈 팀이면 바로 팀장) 화면으로 넘어간다
   }
+
   return (
     <div className="mt-4 border-t border-line pt-4 dark:border-neutral-600">
-      {msg && <p className="mb-2 text-xs text-rose-500">{msg}</p>}
-      <button onClick={run} disabled={busy} className="text-xs font-medium text-slate-500 underline-offset-2 hover:underline disabled:opacity-50">
-        다른 팀으로 옮기기
-      </button>
+      {!open ? (
+        <button onClick={show} className="text-xs font-medium text-slate-500 underline-offset-2 hover:underline">
+          다른 팀으로 옮기기
+        </button>
+      ) : (
+        <div>
+          <p className="mb-2 text-xs font-semibold text-slate-500">옮길 팀을 고르세요</p>
+          <ul className="max-h-44 space-y-1.5 overflow-y-auto">
+            {teams === null && <li className="py-2 text-center text-xs text-slate-400">불러오는 중…</li>}
+            {teams?.length === 0 && <li className="py-2 text-center text-xs text-slate-400">옮길 수 있는 다른 팀이 아직 없어요.</li>}
+            {teams?.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-neutral-600">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{t.name}</p>
+                  <p className="text-[11px] text-slate-400">코드 {t.code} · 팀원 {t.member_count}명</p>
+                </div>
+                <button onClick={() => move(t)} disabled={busy} className="shrink-0 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                  옮기기
+                </button>
+              </li>
+            ))}
+          </ul>
+          {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+          <button onClick={() => (setOpen(false), setMsg(''))} className="mt-2 text-xs text-slate-400 underline-offset-2 hover:underline">
+            닫기
+          </button>
+        </div>
+      )}
     </div>
   )
 }
