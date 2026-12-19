@@ -13,18 +13,25 @@
 --   6) (선택) seed.sql 실행
 -- =====================================================================
 
--- 예전 백업 테이블 삭제
+-- 예전 백업 테이블 삭제 (구조에 속하지 않는 임시 복사본이라 테이블째 지운다)
 drop table if exists public._bak_schedules, public._bak_labels, public._bak_team_members, public._bak_teams;
 
--- 앱 데이터 삭제: 팀을 비우면 딸린 일정·업무 종류·팀원도 함께 지워진다
-truncate table public.schedules, public.labels, public.team_members, public.teams cascade;
+-- public 스키마의 모든 테이블을 비운다 (테이블 목록을 직접 찾아서 지우므로 빠지는 테이블이 없다)
+do $$
+declare r record;
+begin
+  for r in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('truncate table public.%I restart identity cascade', r.tablename);
+  end loop;
+end $$;
 
--- 로그인 계정 삭제 (운영자 등록 app_admins 도 함께 지워진다)
---   운영자 계정만 남기고 싶으면 아래 줄 대신 이 줄을 쓴다:
---   delete from auth.users where id not in (select user_id from public.app_admins);
+-- 로그인 계정 삭제 (계정에 딸린 로그인 기록·세션도 함께 지워진다)
 delete from auth.users;
 
--- 확인: 모두 0
-select (select count(*) from public.teams) as 팀, (select count(*) from public.team_members) as 팀원,
-       (select count(*) from public.schedules) as 일정, (select count(*) from public.labels) as 업무종류,
-       (select count(*) from auth.users) as 계정, (select count(*) from public.app_admins) as 운영자;
+-- 확인: 모든 테이블의 행 수가 0 이어야 한다
+select table_name as 테이블,
+       (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::int as 행수
+  from information_schema.tables
+ where table_schema = 'public' and table_type = 'BASE TABLE'
+ union all select 'auth.users', count(*) from auth.users
+ order by 1;
