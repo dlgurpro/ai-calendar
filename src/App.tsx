@@ -54,6 +54,8 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     const nameOf = (id: string) => byId.get(id) ?? (supabase ? (members.length ? '(탈퇴한 팀원)' : '…') : id)
     return rawItems.map((s) => ({ ...s, assignee_names: s.assignee_ids.map(nameOf) }))
   }, [rawItems, members])
+  /** 새로 담당자로 고를 수 있는 팀원 (떠난 팀원은 이름 표시에만 쓰고 제외) */
+  const activeMembers = useMemo(() => members.filter((m) => !m.left), [members])
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -208,7 +210,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
   )
   const input = (cls = '') =>
-    guest ? null : <InputBar today={today} members={members} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
+    guest ? null : <InputBar today={today} members={activeMembers} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
 
   return (
     <LabelsProvider labels={labels}>
@@ -320,7 +322,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         <AssigneePrompt
           schedule={assignPrompt.s}
           status={assignPrompt.status}
-          members={members}
+          members={activeMembers}
           onClose={() => setAssignPrompt(null)}
           onConfirm={(names) => {
             update(assignPrompt.s.id, { assignee_ids: names, status: assignPrompt.status })

@@ -4,10 +4,13 @@
 --        여러 번 실행해도 안전하게 작성되어 있다. (if not exists / drop … if exists / or replace)
 --        스키마를 고친 뒤에는 이미 만든 DB 에서 이 파일을 다시 실행해야 반영된다.
 --
---        ⚠ 새 DB 를 만드는 파일이다. 예전 구조(담당자 이름 컬럼 assignee_names, 초대 코드 등)를 새 구조로
---        옮겨 주는 마이그레이션은 들어 있지 않다. 예전 테이블이 남아 있는 DB 에서는 테이블이 이미 있다고
---        건너뛰어 새 컬럼이 생기지 않으므로, 데이터를 버려도 되면 아래 테이블을 지우고 다시 실행한다:
---          drop table if exists public.schedules, public.labels, public.team_members, public.teams cascade;
+--        ⚠ 예전 구조의 DB(담당자를 이름으로 저장하던 schedules, 팀 코드가 없던 teams)에서 실행하면
+--        0번이 기존 데이터를 _bak_ 백업 테이블로 옮기고 예전 테이블을 지운 뒤 새로 만들고,
+--        9번이 백업에서 팀·팀원·업무 종류·일정을 새 구조로 되돌려 넣는다. (한 번의 실행으로 끝난다)
+--        · 담당자는 이름을 같은 팀 팀원 이름과 맞춰 계정 id 로 바꿔 넣는다. 맞는 팀원이 없는 이름은 담당자 없음이 된다.
+--        · 팀마다 팀 코드가 새로 생긴다. 일정의 '수정한 시각'은 복원한 시각으로 바뀐다.
+--        · 복원이 끝난 걸 확인한 뒤 백업 테이블은 직접 지운다(9번 맨 아래 참고).
+--        이미 새 구조인 DB 에서는 0번·9번이 아무 일도 하지 않는다.
 --
 -- 구성
 --   1. 팀            teams
@@ -17,23 +20,59 @@
 --   5. 접근 제한     RLS (승인된 팀원만 팀 데이터를 읽고 쓴다)
 --   6. 가입·승인     create_team / request_join / approve_member …
 --   7. 실시간        Realtime (다른 팀원이 고치면 내 화면도 바로 바뀜)
+--   0·9. 예전 DB 의 데이터 보존 (백업 후 새 구조로 복원)
 -- =====================================================================
 
 -- UUID 를 만드는 gen_random_uuid() 에 쓰는 확장
 create extension if not exists "pgcrypto";
 
+-- ---------------------------------------------------------------------
+-- 0. 예전 구조 DB 의 데이터 백업
+--    예전 구조 = schedules 에 assignee_ids 가 없거나 teams 에 code 가 없는 DB.
+--    teams · team_members · labels · schedules 를 _bak_ 테이블로 복사한 뒤 예전 테이블을 지운다.
+--    (아래 1~7번이 새 구조로 다시 만들고, 9번이 백업에서 데이터를 되돌려 넣는다)
+--    백업 테이블은 접근 제한(RLS)을 켜 두어 앱에서는 아무도 읽지 못한다.
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  if (to_regclass('public.schedules') is not null and not exists (
+        select 1 from information_schema.columns
+         where table_schema = 'public' and table_name = 'schedules' and column_name = 'assignee_ids'))
+     or (to_regclass('public.teams') is not null and not exists (
+        select 1 from information_schema.columns
+         where table_schema = 'public' and table_name = 'teams' and column_name = 'code')) then
+    foreach t in array array['teams', 'team_members', 'labels', 'schedules'] loop
+      if to_regclass('public.' || t) is not null then
+        execute format('create table if not exists public._bak_%I as select * from public.%I', t, t);
+        execute format('alter table public._bak_%I enable row level security', t);
+      end if;
+    end loop;
+    -- 백업이 다 만들어진 뒤에 예전 테이블을 지운다 (자식 테이블부터)
+    drop table if exists public.schedules cascade;
+    drop table if exists public.labels cascade;
+    drop table if exists public.team_members cascade;
+    drop table if exists public.teams cascade;
+  end if;
+end $$;
+
+
 
 -- ---------------------------------------------------------------------
 -- 1. 팀
---    이 앱은 시스템당 팀이 하나다. 맨 처음 가입한 사람이 만든다. (6번 create_team 참고)
+--    팀은 여러 개일 수 있다. 가입한 사람이 팀을 고르거나(가입 신청) 새로 만든다. (6번 참고)
+--    다른 테이블은 모두 team_id 로 팀을 구분한다. code 는 사람이 보고 구분하기 위한 짧은 팀 코드다.
 -- ---------------------------------------------------------------------
 create table if not exists public.teams (
   id uuid primary key default gen_random_uuid(),
-  name text not null,                 -- 팀 이름
+  name text not null,                 -- 팀 이름 (같은 이름의 팀이 있을 수 있어서 code 로 구분한다)
+  code text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 6)),  -- 짧은 팀 코드 (예: 3F2A9C)
   -- 로그인 없이 '둘러보기'로 일정을 읽게 열어 둘지. 기본은 꺼져 있고(false) 켜는 법은 5번 맨 아래 참고
   is_public boolean not null default false,
   created_at timestamptz not null default now()
 );
+-- 둘러보기로 열 수 있는 팀은 하나뿐이다 (둘러보기팀 고정). 두 번째 팀을 켜려고 하면 오류가 난다
+create unique index if not exists teams_one_public_idx on public.teams ((true)) where is_public;
 
 
 -- ---------------------------------------------------------------------
@@ -48,11 +87,14 @@ create table if not exists public.team_members (
   display_name text not null,         -- 팀원에게 보이는 이름 (가입할 때 입력한 이름)
   avatar_url text,                    -- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
   role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 관리자(가입 승인·거절 가능), member = 일반 팀원
-  -- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능
-  status text not null default 'approved' check (status in ('pending', 'approved')),
+  -- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능,
+  --           left = 팀을 떠남(행은 지우지 않는다. 옛 일정의 담당자 이름이 계속 보이게 하려는 것이고, 팀 데이터는 못 봄)
+  status text not null default 'approved' check (status in ('pending', 'approved', 'left')),
   color text,                         -- (예약) 팀원별 색. 지금은 쓰지 않음
   primary key (team_id, user_id)
 );
+-- 한 사람은 한 팀에만 속할 수 있다: 승인 대기·승인 상태는 사람당 하나뿐이고, 떠난 기록(left)은 여러 개 남을 수 있다
+create unique index if not exists team_members_one_team_idx on public.team_members (user_id) where status <> 'left';
 
 
 
@@ -178,12 +220,12 @@ create policy teams_select on public.teams for select using (public.is_team_memb
 -- 팀원 목록 읽기:
 --   · 내 행은 항상 (승인 대기 중인지 화면이 알아야 하므로)
 --   · 팀장·관리자는 신청자까지 전부 (승인·거절하려면 봐야 하므로)
---   · 승인된 팀원은 다른 승인된 팀원만 (담당자 선택 목록용. 신청자는 팀장만 보인다)
+--   · 승인된 팀원은 다른 승인된 팀원과 떠난 팀원까지 (담당자 선택 목록용, 옛 일정의 담당자 이름 표시용. 신청자는 팀장만 보인다)
 drop policy if exists members_select on public.team_members;
 create policy members_select on public.team_members for select using (
   user_id = auth.uid()
   or public.is_team_admin(team_id)
-  or (status = 'approved' and public.is_team_member(team_id))
+  or (status in ('approved', 'left') and public.is_team_member(team_id))
 );
 
 -- 일정: 승인된 팀원은 이 팀의 일정을 보고, 만들고, 고치고, 지울 수 있다.
@@ -244,13 +286,14 @@ returns uuid language sql security definer stable set search_path = public as $$
   select id from public.teams where is_public order by created_at limit 1;
 $$;
 
--- 공개된 팀의 승인된 팀원 이름·사진 (일정에 담당자 이름을 보여주려고)
+-- 공개된 팀의 팀원 이름·사진 (일정에 담당자 이름을 보여주려고. 떠난 팀원은 is_left = true)
+drop function if exists public.public_team_members(uuid);
 create or replace function public.public_team_members(tid uuid)
-returns table (user_id uuid, display_name text, avatar_url text)
+returns table (user_id uuid, display_name text, avatar_url text, is_left boolean)
 language sql security definer stable set search_path = public as $$
-  select m.user_id, m.display_name, m.avatar_url
+  select m.user_id, m.display_name, m.avatar_url, (m.status = 'left')
     from public.team_members m
-   where m.team_id = tid and m.status = 'approved' and public.is_public_team(tid)
+   where m.team_id = tid and m.status in ('approved', 'left') and public.is_public_team(tid)
    order by m.display_name;
 $$;
 grant execute on function public.is_public_team(uuid), public.public_team_id(), public.public_team_members(uuid) to anon, authenticated;
@@ -262,14 +305,18 @@ create policy labels_public_select on public.labels for select to anon using (pu
 
 
 -- ---------------------------------------------------------------------
--- 6. 가입 구조: 팀장이 처음 가입해 팀을 만들고, 나머지는 가입 신청 → 팀장 승인
+-- 6. 가입 구조: 팀을 고르거나 새로 만들고, 고른 팀은 팀장 승인
 --
 --   흐름
 --     ① 이메일+비밀번호로 가입한다. 확인 메일은 보내지 않는다.
 --        (Supabase 대시보드 Authentication → Sign In / Providers → Email 의 'Confirm email' 을 꺼 둔다)
---     ② 팀이 아직 없으면 → 그 사람이 create_team 으로 팀을 만들고 팀장(owner)이 된다.
---     ③ 팀이 이미 있으면 → request_join 으로 '승인 대기(pending)'가 된다. 이 상태로는 팀 데이터를 못 본다.
---     ④ 팀장이 approve_member 로 승인하면 'approved' 가 되어 쓸 수 있다. reject_member 는 신청을 지운다.
+--     ② 로그인한 사람이 아직 어느 팀에도 없으면 팀 목록(list_teams)에서 팀을 고르거나 새 팀을 만든다.
+--        · 새 팀: create_team 으로 만든 사람이 팀장(owner)이 되고 바로 승인 상태가 된다. 누구나 만들 수 있다.
+--        · 기존 팀: request_join 으로 '승인 대기(pending)'가 된다. 이 상태로는 팀 데이터를 못 본다.
+--     ③ 팀장이 approve_member 로 승인하면 'approved' 가 되어 쓸 수 있다. reject_member 는 신청을 지운다.
+--     ④ 팀을 옮기려면 leave_team 으로 지금 팀을 떠난 뒤(②로 돌아감) 다른 팀을 고른다.
+--        떠난 기록은 지우지 않고 status = 'left' 로 남겨서, 옛 팀 일정의 담당자 이름이 계속 보이게 한다.
+--   한 사람은 한 팀에만 속한다. (team_members_one_team_idx)
 --
 --   아래 함수들은 모두 security definer(함수 소유자 권한)로 실행된다. team_members 에 직접 쓰기 정책이
 --   없으므로, 가입·승인은 반드시 이 함수들을 거치고 함수 안에서 권한을 검사한다.
@@ -299,43 +346,79 @@ language sql security definer stable set search_path = public, auth as $$
   from auth.users u where u.id = auth.uid();
 $$;
 
--- 아직 팀이 하나도 없는지 확인한다. (= 지금 가입한 사람이 첫 가입자인지)
--- 팀이 있는지 true/false 만 알려주고 팀 내용은 알려주지 않는다.
-create or replace function public.team_exists()
+-- 예전 함수 정리 (시그니처가 바뀌면 or replace 로 덮어쓸 수 없어서 먼저 지운다)
+drop function if exists public.team_exists();
+drop function if exists public.request_join();
+
+-- 팀 목록: 가입할 때 고를 수 있게 팀 이름·코드·승인된 팀원 수를 돌려준다.
+-- 로그인한 사람에게만 보여준다. (로그인하지 않은 사람에게는 팀 이름을 알려주지 않는다)
+create or replace function public.list_teams()
+returns table (id uuid, code text, name text, member_count bigint)
+language sql security definer stable set search_path = public as $$
+  select t.id, t.code, t.name,
+         (select count(*) from public.team_members m where m.team_id = t.id and m.status = 'approved')
+    from public.teams t
+   where auth.uid() is not null
+   order by t.name, t.created_at;
+$$;
+revoke execute on function public.list_teams() from public, anon;
+grant execute on function public.list_teams() to authenticated;
+
+-- 지금 어느 팀에든 속해 있는가(승인 대기 포함)? 떠난 기록(left)은 세지 않는다.
+create or replace function public.in_a_team()
 returns boolean language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.teams);
+  select exists (select 1 from public.team_members where user_id = auth.uid() and status <> 'left');
 $$;
 
--- 팀 만들기: 시스템에 팀이 하나도 없을 때만 가능하다. → 최초 가입자가 팀장(owner)이 되고 바로 승인 상태가 된다.
+-- 팀 만들기: 어느 팀에도 속하지 않은 로그인한 사람이면 누구나 가능하다. → 만든 사람이 팀장(owner)이 되고 바로 승인 상태가 된다.
 create or replace function public.create_team(team_name text)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare tid uuid; p record;
+declare tid uuid; p record; nm text := btrim(coalesce(team_name, ''));
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;  -- 로그인 안 한 요청은 거절
-  perform pg_advisory_xact_lock(7001);  -- 두 명이 동시에 '첫 가입자'가 되어 팀이 둘 생기는 것을 막는 잠금
-  if exists (select 1 from public.teams) then
-    raise exception 'team already exists: approval is required';  -- 이미 팀이 있으면 가입 신청을 해야 함
-  end if;
+  if nm = '' then raise exception 'name is empty'; end if;
+  if char_length(nm) > 30 then raise exception 'name too long'; end if;
+  if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
-  insert into public.teams (name) values (team_name) returning id into tid;
+  insert into public.teams (name) values (nm) returning id into tid;
   insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
     values (tid, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved');
   return tid;
 end $$;
 
--- 가입 신청: 이미 팀이 있을 때, 로그인한 사람을 '승인 대기(pending)'로 등록한다.
--- 이미 신청했거나 이미 팀원이면 아무 일도 하지 않는다. (on conflict do nothing)
-create or replace function public.request_join()
+-- 가입 신청: 고른 팀에 로그인한 사람을 '승인 대기(pending)'로 등록한다.
+-- 예전에 그 팀을 떠난 기록(left)이 있으면 그 행을 승인 대기로 되돌린다. (같은 계정이라 옛 일정의 담당자도 그대로 이어진다)
+create or replace function public.request_join(target_team uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare tid uuid; p record;
+declare p record;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select id into tid from public.teams order by created_at limit 1;  -- 팀은 하나뿐이므로 가장 오래된 팀
-  if tid is null then raise exception 'no team yet'; end if;
+  if not exists (select 1 from public.teams where id = target_team) then raise exception 'no such team'; end if;
+  if public.in_a_team() then raise exception 'already in a team: leave it first'; end if;
   select * into p from public.auth_profile();
   insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
-    values (tid, auth.uid(), p.display_name, p.avatar_url, 'member', 'pending')
-    on conflict (team_id, user_id) do nothing;
+    values (target_team, auth.uid(), p.display_name, p.avatar_url, 'member', 'pending')
+    on conflict (team_id, user_id) do update
+      set status = 'pending', role = 'member', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
+end $$;
+
+-- 팀 떠나기: 승인 대기 중이면 신청을 취소(행 삭제)하고, 승인된 팀원이면 status = 'left' 로 바꾼다.
+--   · 떠나도 그 팀 일정에 지정된 담당자(내 id)는 그대로 남는다. 바꾸려면 그 팀의 팀장이 바꾼다.
+--   · 팀장은 먼저 팀장을 넘겨야(transfer_owner) 떠날 수 있다. 팀장은 항상 한 명이어야 해서다.
+create or replace function public.leave_team()
+returns void language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select * into r from public.team_members where user_id = auth.uid() and status <> 'left';
+  if not found then return; end if;
+  if r.status = 'pending' then
+    delete from public.team_members where team_id = r.team_id and user_id = auth.uid();
+  elsif r.role = 'owner' then
+    raise exception 'the owner must transfer ownership first';
+  else
+    update public.team_members set status = 'left', role = 'member' where team_id = r.team_id and user_id = auth.uid();
+  end if;
 end $$;
 
 -- 신청 승인: 팀장·관리자만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
@@ -387,7 +470,8 @@ declare p record;
 begin
   if auth.uid() is null then return; end if;
   select * into p from public.auth_profile();
-  update public.team_members set display_name = p.display_name, avatar_url = p.avatar_url where user_id = auth.uid();
+  update public.team_members set display_name = p.display_name, avatar_url = p.avatar_url
+    where user_id = auth.uid() and status <> 'left';  -- 떠난 팀의 기록(옛 이름)은 그대로 둔다
 end $$;
 
 
@@ -403,10 +487,10 @@ begin
   if not found then raise exception 'not an approved member'; end if;
   if nm = m.display_name then return; end if;
   -- 같은 팀에 같은 이름이 있으면 화면에서 사람이 구분되지 않으므로 거절
-  if exists (select 1 from public.team_members where team_id = m.team_id and display_name = nm and user_id <> auth.uid()) then
+  if exists (select 1 from public.team_members where team_id = m.team_id and display_name = nm and user_id <> auth.uid() and status <> 'left') then
     raise exception 'name already used';
   end if;
-  update public.team_members set display_name = nm where user_id = auth.uid();
+  update public.team_members set display_name = nm where user_id = auth.uid() and status <> 'left';
 end $$;
 
 -- 팀원 역할 바꾸기: 팀장만 가능. 승인된 팀원을 관리자(admin)로 올리거나 일반 팀원(member)으로 내린다.
@@ -474,6 +558,57 @@ end $$;
 do $$ begin
   alter publication supabase_realtime add table public.team_members;  -- 가입 신청·승인이 바로 보이게
 exception when duplicate_object then null;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 9. 예전 DB 의 데이터 복원
+--    0번이 만들어 둔 _bak_ 백업이 있으면 새 구조로 되돌려 넣는다. 백업이 없으면 아무 일도 하지 않는다.
+--    on conflict do nothing 이라 여러 번 실행해도 중복되지 않는다.
+--    · 팀: 같은 id 로 복원, 팀 코드는 새로 생긴다
+--    · 팀원: 그대로 복원 (같은 계정이라 옛 일정의 담당자 id 가 이어진다)
+--    · 일정: 담당자 이름(assignee_names)을 같은 팀 팀원 이름과 맞춰 계정 id(assignee_ids)로 바꿔 넣는다
+--    복원이 끝난 걸 확인했으면 백업을 지운다:
+--      drop table if exists public._bak_schedules, public._bak_labels, public._bak_team_members, public._bak_teams;
+-- ---------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public._bak_teams') is not null then
+    insert into public.teams (id, name, created_at)
+      select id, name, created_at from public._bak_teams
+      on conflict (id) do nothing;
+  end if;
+
+  if to_regclass('public._bak_team_members') is not null then
+    insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
+      select team_id, user_id, display_name, avatar_url, role, status from public._bak_team_members
+      on conflict do nothing;
+  end if;
+
+  if to_regclass('public._bak_labels') is not null then
+    insert into public.labels (team_id, id, name, color, kind, position)
+      select team_id, id, name, color, kind, position from public._bak_labels
+      on conflict do nothing;
+  end if;
+
+  if to_regclass('public._bak_schedules') is not null then
+    if exists (select 1 from information_schema.columns
+                where table_schema = 'public' and table_name = '_bak_schedules' and column_name = 'assignee_names') then
+      insert into public.schedules
+        (id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at)
+        select b.id, b.team_id, b.title, b.category, b.start_date, b.end_date, b.start_time, b.end_time, b.is_all_day, b.is_completed, b.status,
+               coalesce((select array_agg(m.user_id) from public.team_members m
+                          where m.team_id = b.team_id and m.display_name = any (b.assignee_names)), '{}'),
+               b.memo, b.created_by, b.created_at
+          from public._bak_schedules b
+        on conflict (id) do nothing;
+    else
+      insert into public.schedules
+        (id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at)
+        select id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at
+          from public._bak_schedules
+        on conflict (id) do nothing;
+    end if;
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------

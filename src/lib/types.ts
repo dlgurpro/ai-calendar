@@ -25,7 +25,8 @@ export type NewSchedule = Omit<Schedule, 'id' | 'team_id' | 'assignee_names'>
 
 /** 라벨(업무 종류) 색상표. Tailwind가 클래스를 찾을 수 있도록 문자열을 전부 풀어서 적어야 합니다. */
 /** 팀원(로그인 계정의 이름·사진). 담당자는 이 목록에서 고른다 */
-export interface Member { id: string; name: string; avatar_url: string | null }
+/** left: 팀을 떠난 팀원. 옛 일정의 담당자 이름을 보여주려고 목록에는 있지만 새로 담당자로 고를 수는 없다 */
+export interface Member { id: string; name: string; avatar_url: string | null; left?: boolean }
 
 export interface ColorStyle { name: string; bar: string; dot: string; text: string; soft: string; ring: string; swatch: string; chip: string }
 export const COLORS = {

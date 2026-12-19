@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 const KO: Record<string, string> = {
   'name already used': '같은 이름의 팀원이 이미 있어요. 다른 이름을 써 주세요.',
   'name is empty': '이름을 입력하세요.',
+  'the owner must transfer ownership first': '팀장은 먼저 다른 팀원에게 팀장을 넘겨야 팀을 옮길 수 있어요. (초대·가입 관리 창에서 팀장 넘기기)',
 }
 
 /** 내 정보 수정: 이름 바꾸기 + 비밀번호 바꾸기 (Supabase 모드 전용) */
@@ -22,7 +23,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       const u = data.user
       if (!u) return
       setEmail(u.email ?? '')
-      const { data: row } = await sb.from('team_members').select('display_name').eq('user_id', u.id).limit(1).single()
+      const { data: row } = await sb.from('team_members').select('display_name').eq('user_id', u.id).neq('status', 'left').limit(1).single()
       const n = row?.display_name ?? ''
       setOrig(n)
       setName(n)
@@ -78,6 +79,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         </button>
 
         <ChangePassword />
+        <LeaveTeam />
       </div>
     </div>
   )
@@ -130,6 +132,31 @@ export function ChangePassword() {
           내 비밀번호 변경
         </button>
       )}
+    </div>
+  )
+}
+
+/** 다른 팀으로 옮기기: 지금 팀을 떠난 뒤 팀 선택 화면으로 돌아간다. 떠나도 이 팀 일정에 지정된 내 담당은 그대로 남는다 */
+function LeaveTeam() {
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    if (!confirm('지금 팀을 떠나 다른 팀으로 옮길까요?\n\n이 팀에 지정된 내 담당 일정은 그대로 남고(팀장이 바꿀 수 있어요), 이 팀의 일정은 더 이상 볼 수 없어요.')) return
+    setBusy(true)
+    setMsg('')
+    const { error } = await supabase!.rpc('leave_team')
+    if (error) {
+      setBusy(false)
+      return setMsg(KO[error.message] ?? error.message)
+    }
+    location.reload() // 어느 팀에도 속하지 않은 상태가 되어 팀 선택 화면이 나온다
+  }
+  return (
+    <div className="mt-4 border-t border-line pt-4 dark:border-neutral-600">
+      {msg && <p className="mb-2 text-xs text-rose-500">{msg}</p>}
+      <button onClick={run} disabled={busy} className="text-xs font-medium text-slate-500 underline-offset-2 hover:underline disabled:opacity-50">
+        다른 팀으로 옮기기
+      </button>
     </div>
   )
 }

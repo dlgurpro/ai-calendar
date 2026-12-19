@@ -79,7 +79,8 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal, 
       {open && !disabled && (
         <ul role="listbox" aria-multiselectable className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-neutral-600 dark:bg-neutral-800">
           {all.length === 0 && <li className="px-3 py-2 text-xs text-slate-400">팀원이 없어요</li>}
-          {all.map((m) => {
+          {/* 팀을 떠난 팀원은 이미 담당자로 지정돼 있을 때만 보여준다 (새로 고를 수는 없고 빼기만 가능) */}
+          {all.filter((m) => !m.left || value.includes(m.id)).map((m) => {
             const on = value.includes(m.id)
             return (
               <li key={m.id} role="option" aria-selected={on}>

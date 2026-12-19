@@ -211,7 +211,7 @@ export function usePending(teamId: string | null) {
 
 const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']
 
-/** 팀원 목록. Supabase 모드는 team_members(구글·카카오 이름·사진), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
+/** 팀원 목록. Supabase 모드는 team_members(이름·사진, 떠난 팀원 포함 — left 표시), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
 export function useMembers(teamId: string | null, items: Schedule[], guest = false): Member[] {
   const [rows, setRows] = useState<Member[]>([])
   useEffect(() => {
@@ -222,8 +222,9 @@ export function useMembers(teamId: string | null, items: Schedule[], guest = fal
       // 둘러보기(로그인 없음)는 team_members 를 직접 못 읽으므로 공개 팀 전용 함수로 이름·사진만 받는다
       const { data } = guest
         ? await sb.rpc('public_team_members', { tid: teamId })
-        : await sb.from('team_members').select('user_id,display_name,avatar_url').eq('team_id', teamId).eq('status', 'approved').order('display_name')
-      if (alive && data) setRows((data as { user_id: string; display_name: string; avatar_url: string | null }[]).map((r) => ({ id: r.user_id, name: r.display_name, avatar_url: r.avatar_url ?? null })))
+        : await sb.from('team_members').select('user_id,display_name,avatar_url,status').eq('team_id', teamId).in('status', ['approved', 'left']).order('display_name')
+      type Row = { user_id: string; display_name: string; avatar_url: string | null; status?: string; is_left?: boolean }
+      if (alive && data) setRows((data as Row[]).map((r) => ({ id: r.user_id, name: r.display_name, avatar_url: r.avatar_url ?? null, left: r.is_left ?? r.status === 'left' })))
     }
     load()
     const ch = sb
