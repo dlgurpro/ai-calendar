@@ -1,16 +1,11 @@
 -- =====================================================================
 -- 팀 공유 캘린더 스키마
 -- 사용법: Supabase 프로젝트의 SQL Editor 에 이 파일 전체를 붙여 넣고 Run.
---        여러 번 실행해도 안전하게 작성되어 있다. (if not exists / drop … if exists / or replace)
---        스키마를 고친 뒤에는 이미 만든 DB 에서 이 파일을 다시 실행해야 반영된다.
 --
---        ⚠ 예전 구조의 DB(담당자를 이름으로 저장하던 schedules, 팀 코드가 없던 teams)에서 실행하면
---        0번이 기존 데이터를 _bak_ 백업 테이블로 옮기고 예전 테이블을 지운 뒤 새로 만들고,
---        9번이 백업에서 팀·팀원·업무 종류·일정을 새 구조로 되돌려 넣는다. (한 번의 실행으로 끝난다)
---        · 담당자는 이름을 같은 팀 팀원 이름과 맞춰 계정 id 로 바꿔 넣는다. 맞는 팀원이 없는 이름은 담당자 없음이 된다.
---        · 팀마다 팀 코드가 새로 생긴다. 일정의 '수정한 시각'은 복원한 시각으로 바뀐다.
---        · 복원이 끝난 걸 확인한 뒤 백업 테이블은 직접 지운다(9번 맨 아래 참고).
---        이미 새 구조인 DB 에서는 0번·9번이 아무 일도 하지 않는다.
+--        ⚠⚠ 실행할 때마다 기존 테이블을 모두 지우고 처음부터 다시 만든다. 일정·팀·팀원·업무 종류·운영자 등록 데이터가 모두 사라진다.
+--        (로그인 계정 auth.users 는 지우지 않는다. 계정까지 비우려면 delete.sql 을 쓴다)
+--        함수 하나만 바꿔 반영하고 싶을 때는 이 파일 전체가 아니라 그 함수의 create or replace function 부분만 실행한다.
+--        이 파일은 테이블·함수·트리거·정책만 만들고, 팀·일정 같은 데이터는 만들지 않는다. (샘플은 seed.sql, seed-browse.sql)
 --
 -- 구성
 --   1. 팀            teams
@@ -20,43 +15,22 @@
 --   5. 접근 제한     RLS (승인된 팀원만 팀 데이터를 읽고 쓴다)
 --   6. 가입·승인     create_team / request_join / approve_member …
 --   7. 실시간        Realtime (다른 팀원이 고치면 내 화면도 바로 바뀜)
---   0·9. 예전 DB 의 데이터 보존 (백업 후 새 구조로 복원)
+--   0. 초기화      기존 테이블 삭제
 -- =====================================================================
 
 -- UUID 를 만드는 gen_random_uuid() 에 쓰는 확장
 create extension if not exists "pgcrypto";
 
 -- ---------------------------------------------------------------------
--- 0. 예전 구조 DB 의 데이터 백업
---    예전 구조 = schedules 에 assignee_ids 가 없거나 teams 에 code 가 없는 DB.
---    teams · team_members · labels · schedules 를 _bak_ 테이블로 복사한 뒤 예전 테이블을 지운다.
---    (아래 1~7번이 새 구조로 다시 만들고, 9번이 백업에서 데이터를 되돌려 넣는다)
---    백업 테이블은 접근 제한(RLS)을 켜 두어 앱에서는 아무도 읽지 못한다.
+-- 0. 초기화: 기존 테이블을 모두 지운다 (딸린 정책·트리거·인덱스도 함께 사라진다)
+--    예전 버전이 남긴 _bak_ 백업 테이블도 지운다. 함수는 아래에서 create or replace 로 다시 만든다.
 -- ---------------------------------------------------------------------
-do $$
-declare t text;
-begin
-  if (to_regclass('public.schedules') is not null and not exists (
-        select 1 from information_schema.columns
-         where table_schema = 'public' and table_name = 'schedules' and column_name = 'assignee_ids'))
-     or (to_regclass('public.teams') is not null and not exists (
-        select 1 from information_schema.columns
-         where table_schema = 'public' and table_name = 'teams' and column_name = 'code')) then
-    foreach t in array array['teams', 'team_members', 'labels', 'schedules'] loop
-      if to_regclass('public.' || t) is not null then
-        execute format('create table if not exists public._bak_%I as select * from public.%I', t, t);
-        execute format('alter table public._bak_%I enable row level security', t);
-      end if;
-    end loop;
-    -- 백업이 다 만들어진 뒤에 예전 테이블을 지운다 (자식 테이블부터)
-    drop table if exists public.schedules cascade;
-    drop table if exists public.labels cascade;
-    drop table if exists public.team_members cascade;
-    drop table if exists public.teams cascade;
-  end if;
-end $$;
-
-
+drop table if exists public.schedules cascade;
+drop table if exists public.labels cascade;
+drop table if exists public.team_members cascade;
+drop table if exists public.app_admins cascade;
+drop table if exists public.teams cascade;
+drop table if exists public._bak_schedules, public._bak_labels, public._bak_team_members, public._bak_teams;
 
 -- ---------------------------------------------------------------------
 -- 1. 팀
@@ -623,57 +597,6 @@ end $$;
 do $$ begin
   alter publication supabase_realtime add table public.team_members;  -- 가입 신청·승인이 바로 보이게
 exception when duplicate_object then null;
-end $$;
-
--- ---------------------------------------------------------------------
--- 9. 예전 DB 의 데이터 복원
---    0번이 만들어 둔 _bak_ 백업이 있으면 새 구조로 되돌려 넣는다. 백업이 없으면 아무 일도 하지 않는다.
---    on conflict do nothing 이라 여러 번 실행해도 중복되지 않는다.
---    · 팀: 같은 id 로 복원, 팀 코드는 새로 생긴다
---    · 팀원: 그대로 복원 (같은 계정이라 옛 일정의 담당자 id 가 이어진다)
---    · 일정: 담당자 이름(assignee_names)을 같은 팀 팀원 이름과 맞춰 계정 id(assignee_ids)로 바꿔 넣는다
---    복원이 끝난 걸 확인했으면 백업을 지운다:
---      drop table if exists public._bak_schedules, public._bak_labels, public._bak_team_members, public._bak_teams;
--- ---------------------------------------------------------------------
-do $$
-begin
-  if to_regclass('public._bak_teams') is not null then
-    insert into public.teams (id, name, created_at)
-      select id, name, created_at from public._bak_teams
-      on conflict (id) do nothing;
-  end if;
-
-  if to_regclass('public._bak_team_members') is not null then
-    insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
-      select team_id, user_id, display_name, avatar_url, role, status from public._bak_team_members
-      on conflict do nothing;
-  end if;
-
-  if to_regclass('public._bak_labels') is not null then
-    insert into public.labels (team_id, id, name, color, kind, position)
-      select team_id, id, name, color, kind, position from public._bak_labels
-      on conflict do nothing;
-  end if;
-
-  if to_regclass('public._bak_schedules') is not null then
-    if exists (select 1 from information_schema.columns
-                where table_schema = 'public' and table_name = '_bak_schedules' and column_name = 'assignee_names') then
-      insert into public.schedules
-        (id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at)
-        select b.id, b.team_id, b.title, b.category, b.start_date, b.end_date, b.start_time, b.end_time, b.is_all_day, b.is_completed, b.status,
-               coalesce((select array_agg(m.user_id) from public.team_members m
-                          where m.team_id = b.team_id and m.display_name = any (b.assignee_names)), '{}'),
-               b.memo, b.created_by, b.created_at
-          from public._bak_schedules b
-        on conflict (id) do nothing;
-    else
-      insert into public.schedules
-        (id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at)
-        select id, team_id, title, category, start_date, end_date, start_time, end_time, is_all_day, is_completed, status, assignee_ids, memo, created_by, created_at
-          from public._bak_schedules
-        on conflict (id) do nothing;
-    end if;
-  end if;
 end $$;
 
 -- ---------------------------------------------------------------------
