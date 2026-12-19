@@ -45,7 +45,7 @@ interface Props {
   /** 내 정보(이름·비밀번호) 수정 */
   onProfile?: () => void
   /** 지금 로그인한 사람: 이름과 역할(팀장·관리자·팀원), 운영자 여부. 월간·주간·칸반 모든 화면 위쪽에 보여준다 */
-  me?: { name: string; role: 'owner' | 'admin' | 'member'; operator: boolean; root: boolean } | null
+  me?: { name: string; jobTitle?: string | null; role: 'owner' | 'admin' | 'member'; operator: boolean; root: boolean } | null
 }
 
 const ROLE_LABEL = { owner: '팀장', admin: '관리자', member: '팀원' } as const
@@ -55,12 +55,13 @@ const ROLE_STYLE = {
   member: 'bg-slate-100 text-slate-500 dark:bg-neutral-700 dark:text-neutral-300',
 } as const
 
-/** 내 이름 + 역할 배지 (예: 이혁2 [팀원], 이혁운영자 [팀장] [운영자]) */
+/** 내 이름 + 직급 + 역할 배지 (예: 이혁2 과장 [팀원], 이혁운영자 [팀장] [운영자]) */
 function MeBadge({ me, className = '' }: { me: NonNullable<Props['me']>; className?: string }) {
   const chip = 'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none'
   return (
-    <span className={`items-center gap-1 ${className}`} title={`${me.name} · ${ROLE_LABEL[me.role]}${me.operator ? (me.root ? ' · 최고 운영자' : ' · 운영자') : ''}`}>
+    <span className={`items-center gap-1 ${className}`} title={`${me.name}${me.jobTitle ? ' ' + me.jobTitle : ''} · ${ROLE_LABEL[me.role]}${me.operator ? (me.root ? ' · 최고 운영자' : ' · 운영자') : ''}`}>
       <span className="max-w-[6rem] truncate text-xs font-semibold text-slate-700 dark:text-neutral-200">{me.name}</span>
+      {me.jobTitle && <span className="max-w-[5rem] truncate text-xs text-slate-500 dark:text-neutral-400">{me.jobTitle}</span>}
       <span className={`${chip} ${ROLE_STYLE[me.role]}`}>{ROLE_LABEL[me.role]}</span>
       {me.operator && <span className={`${chip} bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300`}>{me.root ? '최고 운영자' : '운영자'}</span>}
     </span>

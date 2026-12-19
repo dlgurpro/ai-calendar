@@ -252,7 +252,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onWho={setWho}
         whoOptions={whoOptions}
         meId={me.id}
-        me={supabase && !guest && me.name && pending.loaded ? { name: me.name, role: pending.owner ? 'owner' : pending.canApprove ? 'admin' : 'member', operator: isOp, root: isRoot } : null}
+        me={supabase && !guest && me.name && pending.loaded ? { name: me.name, jobTitle: me.jobTitle, role: pending.owner ? 'owner' : pending.canApprove ? 'admin' : 'member', operator: isOp, root: isRoot } : null}
         hideDone={hideDone}
         onHideDone={setHideDone}
         query={query}
@@ -384,7 +384,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         />
       )}
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
-      {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => setProfileOpen(false)} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}

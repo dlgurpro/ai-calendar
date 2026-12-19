@@ -63,6 +63,7 @@ create table if not exists public.team_members (
   team_id uuid not null references public.teams(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,  -- Supabase 로그인 계정
   display_name text not null,         -- 팀원에게 보이는 이름 (가입할 때 입력한 이름)
+  job_title text,                     -- 직급(본인이 내 정보에서 자유롭게 입력, 선택). 팀 안에서의 정보라 새로 가입하면 비워진다
   avatar_url text,                    -- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
   role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 관리자(가입 승인·거절 가능), member = 일반 팀원
   -- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능,
@@ -547,13 +548,13 @@ begin
     insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
       values (target_team, auth.uid(), p.display_name, p.avatar_url, 'owner', 'approved')
       on conflict (team_id, user_id) do update
-        set status = 'approved', role = 'owner', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
+        set status = 'approved', role = 'owner', job_title = null, display_name = excluded.display_name, avatar_url = excluded.avatar_url;
     return;
   end if;
   insert into public.team_members (team_id, user_id, display_name, avatar_url, role, status)
     values (target_team, auth.uid(), p.display_name, p.avatar_url, 'member', 'pending')
     on conflict (team_id, user_id) do update
-      set status = 'pending', role = 'member', display_name = excluded.display_name, avatar_url = excluded.avatar_url;
+      set status = 'pending', role = 'member', job_title = null, display_name = excluded.display_name, avatar_url = excluded.avatar_url;
 end $$;
 
 -- 가입 신청: 가입 코드를 넣어야 한다. 'ok' 또는 'invalid'(코드가 맞지 않음)를 돌려준다. 가입이 되면 그 팀의 코드는 새 코드로 바뀐다.
@@ -724,6 +725,19 @@ begin
   end if;
   update public.team_members set display_name = nm where user_id = auth.uid() and status <> 'left';
 end $$;
+
+-- 내 직급 바꾸기: 본인이 내 정보에서 자유롭게 입력한다(선택). 20자까지, 비우면 직급이 없어진다. 같은 팀의 팀원에게 보인다.
+create or replace function public.set_my_job_title(new_title text)
+returns void language plpgsql security definer set search_path = public as $$
+declare t text := nullif(btrim(coalesce(new_title, '')), '');
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if t is not null and char_length(t) > 20 then raise exception 'title too long'; end if;
+  update public.team_members set job_title = t where user_id = auth.uid() and status = 'approved';
+  if not found then raise exception 'not an approved member'; end if;
+end $$;
+revoke execute on function public.set_my_job_title(text) from public, anon;
+grant execute on function public.set_my_job_title(text) to authenticated;
 
 -- 팀원 역할 바꾸기: 팀장만 가능. 승인된 팀원을 관리자(admin)로 올리거나 일반 팀원(member)으로 내린다.
 --   · 관리자는 가입 신청을 승인·거절할 수 있다. 비밀번호 초기화·역할 변경은 팀장만 한다.

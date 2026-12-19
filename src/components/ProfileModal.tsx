@@ -7,17 +7,23 @@ const KO: Record<string, string> = {
   'name is empty': '이름을 입력하세요.',
   'the owner must transfer ownership first': '팀장은 먼저 다른 팀원에게 팀장을 넘겨야 팀을 옮길 수 있어요. (초대·가입 관리 창에서 팀장 넘기기)',
   'already in this team': '지금 속한 팀이에요. 다른 팀의 코드를 넣어 주세요.',
+  'title too long': '직급은 20자까지 쓸 수 있어요.',
   'too many attempts': '코드를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.',
 }
 
 /** 내 정보 수정: 팀 이름 확인 + 이름 바꾸기 + 비밀번호 바꾸기 (Supabase 모드 전용) */
-export function ProfileModal({ teamId, teamName, onClose }: { teamId?: string | null; teamName?: string | null; onClose: () => void }) {
+export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: string | null; teamName?: string | null; onSaved?: () => void; onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [orig, setOrig] = useState('')
   const [name, setName] = useState('')
   const [msg, setMsg] = useState('')
   const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** 직급(선택, 자유 입력) */
+  const [title, setTitle] = useState('')
+  const [origTitle, setOrigTitle] = useState('')
+  const [titleMsg, setTitleMsg] = useState('')
+  const [titleOk, setTitleOk] = useState(false)
 
   useEffect(() => {
     const sb = supabase!
@@ -25,10 +31,12 @@ export function ProfileModal({ teamId, teamName, onClose }: { teamId?: string | 
       const u = data.user
       if (!u) return
       setEmail(u.email ?? '')
-      const { data: row } = await sb.from('team_members').select('display_name').eq('user_id', u.id).neq('status', 'left').limit(1).single()
+      const { data: row } = await sb.from('team_members').select('display_name,job_title').eq('user_id', u.id).neq('status', 'left').limit(1).single()
       const n = row?.display_name ?? ''
       setOrig(n)
       setName(n)
+      setTitle(row?.job_title ?? '')
+      setOrigTitle(row?.job_title ?? '')
     })
   }, [])
 
@@ -53,6 +61,22 @@ export function ProfileModal({ teamId, teamName, onClose }: { teamId?: string | 
     }
     setOrig(nm)
     setOk(true)
+    onSaved?.()
+  }
+
+  const saveTitle = async () => {
+    const t = title.trim()
+    if (t === origTitle) return
+    setBusy(true)
+    setTitleMsg('')
+    setTitleOk(false)
+    const { error } = await supabase!.rpc('set_my_job_title', { new_title: t })
+    setBusy(false)
+    if (error) return setTitleMsg(KO[error.message] ?? '직급을 저장하지 못했어요: ' + error.message)
+    setTitle(t)
+    setOrigTitle(t)
+    setTitleOk(true)
+    onSaved?.()
   }
 
   const field = 'w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600'
@@ -81,6 +105,14 @@ export function ProfileModal({ teamId, teamName, onClose }: { teamId?: string | 
         {ok && <p className="mt-1.5 text-xs font-medium text-brand-600">이름을 바꿨어요. 지정된 일정의 담당자 이름도 함께 바뀌었어요.</p>}
         <button onClick={save} disabled={busy || !name.trim() || name.trim() === orig} className="mt-2 w-full rounded-lg bg-brand-500 py-2 text-sm font-semibold text-white disabled:opacity-50">
           이름 저장
+        </button>
+
+        <label className="mb-1 mt-4 block text-xs font-semibold text-slate-500">직급 (선택, 팀원에게 보여요)</label>
+        <input value={title} onChange={(e) => (setTitle(e.target.value), setTitleOk(false))} onKeyDown={(e) => e.key === 'Enter' && saveTitle()} maxLength={20} placeholder="예) 과장, 사회복지사" className={field} />
+        {titleMsg && <p className="mt-1.5 text-xs text-rose-500">{titleMsg}</p>}
+        {titleOk && <p className="mt-1.5 text-xs font-medium text-brand-600">{origTitle ? '직급을 저장했어요.' : '직급을 지웠어요.'}</p>}
+        <button onClick={saveTitle} disabled={busy || title.trim() === origTitle} className="mt-2 w-full rounded-lg bg-brand-500 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          직급 저장
         </button>
 
         <ChangePassword />
