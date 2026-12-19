@@ -94,8 +94,11 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
           </button>
         </div>
 
-        {/* 입력 영역만 스크롤, 제목과 하단 버튼은 고정 */}
-        <fieldset disabled={readOnly} className="m-0 min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto border-0 px-5 pb-2">
+        {/* 입력 영역만 스크롤, 제목과 하단 버튼은 고정.
+            스크롤은 fieldset 이 아니라 바깥 div 가 맡는다(fieldset 은 브라우저(특히 폰 크롬)에서 높이 제한·스크롤이 안 먹는 경우가 있어
+            내용이 아래 버튼 밑으로 삐져나오고 스크롤이 안 됐다) */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-2">
+        <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-3 border-0 p-0">
           <input autoFocus className={`${inputCls} text-base font-semibold`} placeholder="제목" value={f.title} onChange={(e) => set('title', e.target.value)} />
 
           <div className="flex flex-wrap gap-1.5">
@@ -187,8 +190,9 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
             {locked && !readOnly && <p className="mt-1.5 text-xs text-slate-400">이 일정의 담당자와 팀장만 상태와 담당자를 바꿀 수 있어요.</p>}
           </div>
         </fieldset>
+        </div>
 
-        <div className="flex gap-2 border-t border-line px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-neutral-700">
+        <div className="flex shrink-0 gap-2 border-t border-line bg-white px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-neutral-700 dark:bg-neutral-800">
           {target.mode === 'edit' && !readOnly && (
             <button
               onClick={() => {
