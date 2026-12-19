@@ -836,6 +836,43 @@ begin
   update public.team_members set role = 'member' where team_id = tid and user_id = auth.uid();
 end $$;
 
+-- 팀장 지정(운영자): 운영자·최고 운영자만 가능. 팀과 새 팀장의 이메일을 받아 그 팀의 팀장을 바꾼다. (팀장이 말없이 나가는 등 팀장 넘기기를 할 사람이 없을 때)
+--   · 새 팀장은 그 팀의 승인된 팀원이어야 한다. 이메일이 틀렸거나 그 팀의 승인된 팀원이 아니면 한 가지 오류('check email')로만 알려
+--     다른 팀의 팀원이나 가입 여부가 드러나지 않게 한다. 운영자는 다른 팀의 팀원 목록을 볼 수 없다.
+--   · dismiss_old 를 반드시 정한다: true 면 기존 팀장을 퇴사 처리(status = 'left', 운영자 권한 해제)하고, false 면 일반 팀원으로 남긴다.
+--     기존 팀장이 최고 운영자이면 퇴사 처리할 수 없다. 퇴사 처리된 팀장의 미완료 일정은 새 팀장이 '나간 팀원' 목록에서 넘긴다.
+--   · 이미 팀장인 사람을 지정하면 아무것도 바꾸지 않고 'already' 를, 바꿨으면 'ok' 를 돌려준다.
+create or replace function public.designate_owner(target_team uuid, new_owner_email text, dismiss_old boolean)
+returns text language plpgsql security definer set search_path = public as $$
+declare uid uuid; old_owner uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.is_app_admin() then raise exception 'not allowed'; end if;
+  if dismiss_old is null then raise exception 'choose how to handle the old owner'; end if;
+  select id into uid from auth.users where lower(email) = lower(btrim(coalesce(new_owner_email, '')));
+  if uid is null or not exists (
+    select 1 from public.team_members m join public.teams t on t.id = m.team_id
+     where m.team_id = target_team and m.user_id = uid and m.status = 'approved' and not t.is_public
+  ) then raise exception 'check email'; end if;
+  select user_id into old_owner from public.team_members where team_id = target_team and role = 'owner' and status = 'approved';
+  if old_owner = uid then return 'already'; end if;
+  if old_owner is not null then
+    if dismiss_old then
+      if exists (select 1 from public.app_admins where user_id = old_owner and is_root) then
+        raise exception 'cannot dismiss the root operator';
+      end if;
+      update public.team_members set status = 'left', role = 'member' where team_id = target_team and user_id = old_owner;
+      delete from public.app_admins where user_id = old_owner and not is_root;
+    else
+      update public.team_members set role = 'member' where team_id = target_team and user_id = old_owner;
+    end if;
+  end if;
+  update public.team_members set role = 'owner' where team_id = target_team and user_id = uid;
+  return 'ok';
+end $$;
+revoke execute on function public.designate_owner(uuid, text, boolean) from public, anon;
+grant execute on function public.designate_owner(uuid, text, boolean) to authenticated;
+
 -- 팀 이름 바꾸기: 팀장만 가능. (teams 테이블은 직접 쓰기 정책이 없으므로 이 함수로만 바꾼다)
 create or replace function public.rename_team(new_name text)
 returns void language plpgsql security definer set search_path = public as $$

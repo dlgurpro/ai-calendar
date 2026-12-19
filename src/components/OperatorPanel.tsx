@@ -9,6 +9,8 @@ const KO: Record<string, string> = {
   'no such user': '가입한 이메일이 아니에요. 상대가 먼저 가입해야 해요.',
   'cannot remove the root operator': '최고 운영자는 해제할 수 없어요.',
   'not allowed': '권한이 없어요.',
+  'check email': '이메일 주소를 확인하세요.',
+  'cannot dismiss the root operator': '기존 팀장이 최고 운영자라서 퇴사 처리할 수 없어요. ‘일반 팀원으로 유지’를 고르세요.',
 }
 const err = (m: string) => KO[m] ?? m
 
@@ -50,6 +52,12 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
   const [made, setMade] = useState<{ name: string; code: string } | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 팀장 지정: 팀·새 팀장 이메일·기존 팀장 처리(기본값 없음)·확인 창 */
+  const [ownTeam, setOwnTeam] = useState('')
+  const [ownEmail, setOwnEmail] = useState('')
+  const [oldWay, setOldWay] = useState<'' | 'keep' | 'dismiss'>('')
+  const [ownConfirm, setOwnConfirm] = useState(false)
+  const [ownMsg, setOwnMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const load = useCallback(async () => {
     const sb = supabase!
@@ -92,6 +100,18 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
     setEmail('')
     load()
   }
+  const designate = async () => {
+    setBusy(true)
+    setOwnMsg(null)
+    const { data, error } = await supabase!.rpc('designate_owner', { target_team: ownTeam, new_owner_email: ownEmail, dismiss_old: oldWay === 'dismiss' })
+    setBusy(false)
+    setOwnConfirm(false)
+    if (error) return setOwnMsg({ ok: false, text: err(error.message) })
+    setOwnMsg({ ok: true, text: data === 'already' ? '이미 그 팀의 팀장이에요. 바꾼 것이 없어요.' : '팀장을 바꿨어요.' })
+    if (data !== 'already') setOwnEmail('')
+    load()
+  }
+  const askDesignate = () => (oldWay === 'dismiss' ? setOwnConfirm(true) : designate())
   const removeOp = async (o: OpRow) => {
     if (!confirm(`${o.display_name}님의 운영자 권한을 해제할까요?\n\n팀원·팀장 신분은 그대로예요.`)) return
     const { error } = await supabase!.rpc('remove_operator', { target_user: o.user_id })
@@ -154,6 +174,50 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+
+      {isOp && (
+        <>
+          <h3 className="mb-1 mt-5 text-sm font-bold">팀장 지정</h3>
+          <p className="mb-2 text-xs leading-relaxed text-slate-400">팀장이 말없이 팀을 나가는 등 팀장 넘기기를 할 사람이 없을 때, 팀을 고르고 새 팀장의 이메일을 적어 팀장을 바꿔요. 새 팀장은 그 팀의 승인된 팀원이어야 해요.</p>
+          <select className={`${inputCls} w-full`} value={ownTeam} onChange={(e) => (setOwnTeam(e.target.value), setOwnConfirm(false), setOwnMsg(null))}>
+            <option value="">팀 선택</option>
+            {teams?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <input className={`${inputCls} mt-2 w-full`} type="email" placeholder="새 팀장의 이메일" value={ownEmail} onChange={(e) => (setOwnEmail(e.target.value), setOwnConfirm(false), setOwnMsg(null))} />
+          <fieldset className="mt-2 space-y-1 text-xs text-slate-600 dark:text-neutral-300">
+            <legend className="mb-1 font-semibold">기존 팀장은</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="old-owner" checked={oldWay === 'keep'} onChange={() => (setOldWay('keep'), setOwnConfirm(false))} /> 일반 팀원으로 유지 (팀장 역할만 넘김)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="old-owner" checked={oldWay === 'dismiss'} onChange={() => (setOldWay('dismiss'), setOwnConfirm(false))} /> 퇴사 처리도 함께 (팀에서 빠지고 운영자 권한 해제)
+            </label>
+          </fieldset>
+          <button className={`${btnCls} mt-2 w-full py-2`} disabled={!ownTeam || !ownEmail.trim() || !oldWay || busy} onClick={askDesignate}>
+            팀장 지정
+          </button>
+          {ownConfirm && (
+            <div className="mt-2 rounded-xl bg-rose-50 p-3 text-xs dark:bg-rose-500/10">
+              <p className="leading-relaxed text-rose-600 dark:text-rose-300">
+                ‘{teams?.find((t) => t.id === ownTeam)?.name}’ 팀의 팀장을 <b>{ownEmail.trim()}</b> 님으로 바꾸고, 기존 팀장을 <b>퇴사 처리</b>할까요? 기존 팀장은 이 팀의 일정을 더 이상 볼 수 없고 운영자 권한도 해제돼요. 그 사람의 미완료 일정은 새 팀장이 ‘나간 팀원’ 목록에서 다른 팀원에게 넘겨야 해요.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button autoFocus onClick={() => setOwnConfirm(false)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
+                  취소
+                </button>
+                <button onClick={designate} disabled={busy} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white disabled:opacity-50">
+                  퇴사 처리하고 지정
+                </button>
+              </div>
+            </div>
+          )}
+          {ownMsg && <p className={`mt-2 text-xs ${ownMsg.ok ? 'font-medium text-brand-600' : 'text-rose-500'}`}>{ownMsg.text}</p>}
         </>
       )}
 
