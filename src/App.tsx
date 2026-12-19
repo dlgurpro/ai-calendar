@@ -288,7 +288,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           ) : view === 'month' ? (
             isMd ? (
               // xl 미만에서는 입력 바가 하단에 고정되므로 그만큼 비워서 마지막 주가 가려지지 않게 함
-              <div className="h-full pb-20 xl:pb-0 [@media(max-height:480px)]:pb-0">
+              <div className="h-full pb-[6.5rem] xl:pb-0 [@media(max-height:480px)]:pb-0">
                 <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} />
               </div>
             ) : (
@@ -300,7 +300,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
               </div>
             )
           ) : (
-            <div className="h-full pb-32 xl:pb-0">
+            <div className="h-full pb-[9.5rem] xl:pb-0">
               <WeekView start={weekStart} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
             </div>
           )}
@@ -335,6 +335,8 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       {!isXl && (
         <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-neutral-700 dark:bg-[#1C1C1E]/95">
           {input('mx-auto max-w-2xl')}
+          {/* 패널이 닫혀 있을 때 입력(마이크) 바 아래에 저작권·문의 이메일을 작게 보여준다 */}
+          <CopyrightLine className="!px-0 !pb-0 !pt-1.5" />
         </div>
       )}
 
