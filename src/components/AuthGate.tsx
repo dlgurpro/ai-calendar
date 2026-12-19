@@ -7,7 +7,23 @@ import { OperatorPanel } from './OperatorPanel'
 /** Supabase 모드 전용: 이메일·비밀번호 로그인 → (첫 가입자) 팀 만들기 / (그 외) 가입 신청 후 팀장 승인 대기 → teamId 전달 */
 export function AuthGate({ children }: { children: (teamId: string, signOut: () => void, guest: boolean) => React.ReactNode }) {
   /** '둘러보기'로 들어온 비로그인 방문자의 팀 id. 값이 있으면 읽기 전용으로 팀 화면을 보여준다 */
-  const [guestTeam, setGuestTeam] = useState<string | null>(null)
+  // 둘러보기 상태는 새로고침해도 유지한다(탭을 닫으면 사라지는 sessionStorage). '로그인 화면으로'를 누르면 지운다
+  const [guestTeam, setGuestTeamState] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('browse-team')
+    } catch {
+      return null
+    }
+  })
+  const setGuestTeam = (id: string | null) => {
+    setGuestTeamState(id)
+    try {
+      if (id) sessionStorage.setItem('browse-team', id)
+      else sessionStorage.removeItem('browse-team')
+    } catch {
+      /* 저장 못 해도 둘러보기는 된다 */
+    }
+  }
   const [ready, setReady] = useState(false)
   const [uid, setUid] = useState<string | null>(null)
   const [state, setState] = useState<'loading' | 'approved' | 'pending' | 'choose'>('loading')
