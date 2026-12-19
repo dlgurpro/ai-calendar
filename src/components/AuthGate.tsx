@@ -140,6 +140,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -149,6 +150,11 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
     setMsg('')
     setBusy(true)
     if (signup) {
+      if (pw !== pw2) {
+        setMsg('비밀번호가 서로 달라요. 같은 비밀번호를 두 번 입력해 주세요.')
+        setBusy(false)
+        return
+      }
       // 가입 코드를 먼저 확인한다. 틀리면 계정을 만들지 않고 다시 입력하게 한다
       const { data: ok, error: codeErr } = await sb.rpc('check_join_code', { code_in: code })
       if (codeErr) {
@@ -181,7 +187,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
     </div>
   )
 
-  const ready = email.trim() && pw && (!signup || (name.trim() && code.trim()))
+  const ready = email.trim() && pw && (!signup || (name.trim() && pw2 && code.trim()))
   return (
     <div className={card}>
       {header}
@@ -197,6 +203,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
           onChange={(e) => setPw(e.target.value)}
           onKeyDown={(e) => !signup && e.key === 'Enter' && ready && go()}
         />
+        {signup && <input className={input} type="password" autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={(e) => setPw2(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
         {signup && <input className={`${input} uppercase`} placeholder="가입 코드 (팀장에게 받은 코드)" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
         <button className={btn} disabled={!ready || busy} onClick={go}>
           {signup ? '가입하기' : '로그인'}
@@ -219,6 +226,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
           setName('')
           setEmail('')
           setPw('')
+          setPw2('')
           setCode('')
           setMsg('')
         }}>
