@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarCheck2 } from 'lucide-react'
+import { CalendarCheck2, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OperatorPanel } from './OperatorPanel'
 
@@ -135,6 +135,34 @@ const KO_ERROR: Record<string, string> = {
   'Password should be at least 6 characters.': '비밀번호는 6자 이상이어야 해요.',
 }
 
+/** 비밀번호 입력칸: 오른쪽 눈 아이콘으로 입력한 글자를 보거나 숨긴다 */
+function PasswordInput({ value, onChange, placeholder, autoComplete, onEnter }: { value: string; onChange: (v: string) => void; placeholder: string; autoComplete: string; onEnter: () => void }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="relative">
+      <input
+        className={`${input} pr-10`}
+        type={show ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && onEnter()}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'}
+        title={show ? '비밀번호 숨기기' : '비밀번호 보기'}
+        onClick={() => setShow(!show)}
+        className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200"
+      >
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  )
+}
+
 function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
   const [signup, setSignup] = useState(false)
   const [name, setName] = useState('')
@@ -194,16 +222,14 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
       <div className="space-y-2.5">
         {signup && <input className={input} placeholder="이름 (팀원에게 보이는 이름)" value={name} onChange={(e) => setName(e.target.value)} />}
         <input className={input} type="email" autoComplete="email" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <input
-          className={input}
-          type="password"
+        <PasswordInput
           autoComplete={signup ? 'new-password' : 'current-password'}
           placeholder={signup ? '비밀번호 (6자 이상)' : '비밀번호'}
           value={pw}
-          onChange={(e) => setPw(e.target.value)}
-          onKeyDown={(e) => !signup && e.key === 'Enter' && ready && go()}
+          onChange={setPw}
+          onEnter={() => !signup && ready && go()}
         />
-        {signup && <input className={input} type="password" autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={(e) => setPw2(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
+        {signup && <PasswordInput autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={setPw2} onEnter={() => ready && go()} />}
         {signup && <input className={`${input} uppercase`} placeholder="가입 코드 (팀장에게 받은 코드)" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
         <button className={btn} disabled={!ready || busy} onClick={go}>
           {signup ? '가입하기' : '로그인'}
