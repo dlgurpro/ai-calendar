@@ -180,38 +180,48 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   }
 
   const others = rows.filter((r) => r.user_id !== me)
+  const act = 'whitespace-nowrap rounded-lg bg-slate-100 py-2 text-xs font-semibold hover:bg-slate-200 dark:bg-neutral-700 dark:hover:bg-neutral-600'
   return (
     <>
       <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
-      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 퇴사 처리와 팀 변경은 팀장만 할 수 있고, 팀장 본인은 먼저 팀장 넘기기를 해야 해요. 팀 변경은 운영자 권한 등을 그대로 두고 팀에서만 빼요.</p>
+      <ul className="mb-2 list-disc space-y-0.5 pl-4 text-xs leading-relaxed text-slate-400">
+        <li>관리자는 가입 신청을 승인·거절할 수 있어요.</li>
+        <li>팀장 넘기기를 하면 내가 일반 팀원이 돼요. 팀장 본인은 먼저 팀장 넘기기를 해야 해요.</li>
+        <li>팀 변경은 운영자 권한 등을 그대로 두고 팀에서만 빼요.</li>
+        <li>퇴사 처리는 운영자 권한도 함께 해제해요.</li>
+      </ul>
       {others.length === 0 ? (
         <p className="text-xs text-slate-400">승인된 다른 팀원이 아직 없어요.</p>
       ) : (
         <ul className="space-y-2">
           {others.map((r) => (
             <li key={r.user_id} className="rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.display_name}</span>
-                {r.role === 'admin' && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">관리자</span>}
+              <div className="flex items-center gap-1.5">
+                <span className="min-w-0 truncate text-sm font-semibold">{r.display_name}</span>
+                {r.role === 'admin' && <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">관리자</span>}
+                {rootIds.includes(r.user_id) && <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>}
+              </div>
+              {/* 버튼은 이름 아래에 2×2 로 둔다: 폰에서도 글자가 줄바꿈되지 않고 누르기 쉽게 */}
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
                 <button
                   onClick={() => run('set_member_role', { member_user_id: r.user_id, new_role: r.role === 'admin' ? 'member' : 'admin' })}
-                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300"
+                  className={`${act} text-slate-600 dark:text-neutral-300`}
                 >
                   {r.role === 'admin' ? '관리자 해제' : '관리자 지정'}
                 </button>
-                <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
+                <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className={`${act} text-slate-600 dark:text-neutral-300`}>
                   팀장 넘기기
                 </button>
+                <button onClick={() => openRemove(r.user_id, 'mv')} className={`${act} text-slate-600 dark:text-neutral-300`}>
+                  팀 변경
+                </button>
                 {rootIds.includes(r.user_id) ? (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>
+                  <span className="grid cursor-not-allowed place-items-center whitespace-nowrap rounded-lg border border-dashed border-slate-200 py-2 text-xs text-slate-300 dark:border-neutral-600 dark:text-neutral-500">퇴사 처리 불가</span>
                 ) : (
-                  <button onClick={() => openRemove(r.user_id, 'rm')} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
+                  <button onClick={() => openRemove(r.user_id, 'rm')} className={`${act} text-rose-500 hover:!bg-rose-50 dark:hover:!bg-rose-500/10`}>
                     퇴사 처리
                   </button>
                 )}
-                <button onClick={() => openRemove(r.user_id, 'mv')} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
-                  팀 변경
-                </button>
               </div>
               {(confirm === 'rm:' + r.user_id || confirm === 'mv:' + r.user_id) && (
                 <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
