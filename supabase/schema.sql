@@ -934,7 +934,8 @@ do $$ begin
     with check (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
   drop policy if exists avatar_images_update on storage.objects;
   create policy avatar_images_update on storage.objects for update to authenticated
-    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
+    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text)
+    with check (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);   -- 같은 이름으로 덮어쓸 때도 내 폴더인지 확인
   drop policy if exists avatar_images_delete on storage.objects;
   create policy avatar_images_delete on storage.objects for delete to authenticated
     using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
