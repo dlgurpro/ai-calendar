@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { STATUS_LABEL, type Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
+import { AssigneeInline } from './Assignees'
 import { hhmm } from '../lib/dates'
 
 interface Pos {
@@ -73,7 +74,7 @@ function Bubble({ s, x, y }: Pos) {
         </Row>
         <Row k="날짜">{when}</Row>
         <Row k="시간">{time}</Row>
-        <Row k="담당자">{s.assignee_names.length ? s.assignee_names.join(', ') : '없음'}</Row>
+        <Row k="담당자"><AssigneeInline names={s.assignee_names} /></Row>
         <Row k="상태">{STATUS_LABEL[s.status]}</Row>
         {s.memo && <Row k="메모"><span className="whitespace-pre-line">{s.memo}</span></Row>}
       </dl>

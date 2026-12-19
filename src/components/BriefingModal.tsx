@@ -4,6 +4,7 @@ import { DOW, parseDate } from '../lib/dates'
 import { useLabels } from '../lib/labels'
 import { buildBriefing, type Briefing } from '../lib/briefing'
 import type { Schedule } from '../lib/types'
+import { AssigneeChips } from './Assignees'
 import { DdayBadge, timeLabel } from './common'
 
 interface Props {
@@ -68,11 +69,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
               {meta && <span className="text-slate-400 dark:text-neutral-400">{meta}</span>}
               <span className="ml-auto flex flex-wrap justify-end gap-1">
                 {s.assignee_names.length > 0 ? (
-                  s.assignee_names.map((n) => (
-                    <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
-                      {n}
-                    </span>
-                  ))
+                  <AssigneeChips names={s.assignee_names} />
                 ) : (
                   <span className="rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
                 )}

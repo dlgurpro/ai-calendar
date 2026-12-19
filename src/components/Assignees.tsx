@@ -1,0 +1,49 @@
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import type { Member } from '../lib/types'
+
+/** 팀원 이름 → 프로필 사진 주소. 담당자를 보여주는 모든 곳이 이 값으로 사진을 찾는다 (같은 팀 안에서 이름은 겹치지 않는다) */
+const AvatarsContext = createContext<Map<string, string>>(new Map())
+
+export function AvatarsProvider({ members, children }: { members: Member[]; children: ReactNode }) {
+  const map = useMemo(() => new Map(members.filter((m) => m.avatar_url && !m.left).map((m) => [m.name, m.avatar_url as string])), [members])
+  return <AvatarsContext.Provider value={map}>{children}</AvatarsContext.Provider>
+}
+
+const pill = 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200'
+
+/** 담당자 한 명: 사진이 있으면 동그란 사진(마우스를 올리면 이름), 없거나 불러오지 못하면 이름 글자 */
+function Chip({ name, size }: { name: string; size: number }) {
+  const url = useContext(AvatarsContext).get(name)
+  const [bad, setBad] = useState(false)
+  if (url && !bad) {
+    return <img src={url} alt={name} title={name} onError={() => setBad(true)} referrerPolicy="no-referrer" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover ring-1 ring-white dark:ring-neutral-700" />
+  }
+  return <span className={pill}>{name}</span>
+}
+
+/** 주간·칸반·목록·브리핑의 담당자 표시. 감싸는 쪽이 flex(줄바꿈·간격)를 정한다 */
+export function AssigneeChips({ names, size = 22 }: { names: string[]; size?: number }) {
+  return (
+    <>
+      {names.map((n) => (
+        <Chip key={n} name={n} size={size} />
+      ))}
+    </>
+  )
+}
+
+/** 풍선 도움말용: 사진(작게) + 이름을 쉼표로 이어 보여준다. 사진이 없으면 이름만 */
+export function AssigneeInline({ names }: { names: string[] }) {
+  const map = useContext(AvatarsContext)
+  if (names.length === 0) return <>없음</>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">
+      {names.map((n) => (
+        <span key={n} className="inline-flex items-center gap-1">
+          {map.get(n) && <img src={map.get(n)} alt="" referrerPolicy="no-referrer" style={{ width: 16, height: 16 }} className="rounded-full object-cover" />}
+          {n}
+        </span>
+      ))}
+    </span>
+  )
+}

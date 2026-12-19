@@ -739,6 +739,21 @@ end $$;
 revoke execute on function public.set_my_job_title(text) from public, anon;
 grant execute on function public.set_my_job_title(text) to authenticated;
 
+-- 내 프로필 사진(아바타) 저장: 사진 파일은 Storage 의 avatar-images 저장 공간(아래 '프로필 사진 저장 공간')에 올리고,
+--   그 주소를 이 함수로 팀원 행에 남긴다. null 이면 사진을 지운다. 주소는 내 폴더(내 계정 id)의 파일이어야 한다.
+--   클라이언트는 계정 정보(avatar_url)도 함께 바꾼다(sync_my_profile 이 예전 사진으로 되돌리지 않게).
+create or replace function public.set_my_avatar(new_url text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if new_url is not null and (char_length(new_url) > 500 or position('/avatar-images/' || auth.uid()::text || '/' in new_url) = 0) then
+    raise exception 'invalid avatar url';
+  end if;
+  update public.team_members set avatar_url = new_url where user_id = auth.uid() and status <> 'left';
+end $$;
+revoke execute on function public.set_my_avatar(text) from public, anon;
+grant execute on function public.set_my_avatar(text) to authenticated;
+
 -- 팀원 역할 바꾸기: 팀장만 가능. 승인된 팀원을 관리자(admin)로 올리거나 일반 팀원(member)으로 내린다.
 --   · 관리자는 가입 신청을 승인·거절할 수 있다. 비밀번호 초기화·역할 변경은 팀장만 한다.
 --   · 팀장 자신과 팀장 역할은 바꿀 수 없다. (팀장을 넘기려면 transfer_owner 를 쓴다)
@@ -898,6 +913,32 @@ begin
   update public.teams set name = nm
     where id = (select team_id from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved');
   if not found then raise exception 'only the owner can rename the team'; end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 6-2. 프로필 사진 저장 공간 (Supabase Storage)
+--    · avatar-images 저장 공간(bucket)에 사진을 올린다. 파일은 내 계정 id 폴더 안에만 올리고 지울 수 있다. (예: <내 id>/avatar.jpg)
+--    · 사진 주소를 아는 사람은 누구나 볼 수 있다(공개 저장 공간). 사진만 공개되고 팀원 목록은 열리지 않는다.
+--    · 파일 크기는 200KB, 형식은 jpg·png·webp 로 제한한다. (앱이 올리기 전에 128×128 로 줄인다)
+--    · Supabase 가 아닌 곳에는 storage 스키마가 없으므로 오류가 나도 건너뛴다.
+-- ---------------------------------------------------------------------
+do $$ begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('avatar-images', 'avatar-images', true, 204800, array['image/jpeg', 'image/png', 'image/webp'])
+    on conflict (id) do update set public = true, file_size_limit = 204800, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+  drop policy if exists avatar_images_select on storage.objects;
+  create policy avatar_images_select on storage.objects for select using (bucket_id = 'avatar-images');
+  drop policy if exists avatar_images_insert on storage.objects;
+  create policy avatar_images_insert on storage.objects for insert to authenticated
+    with check (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
+  drop policy if exists avatar_images_update on storage.objects;
+  create policy avatar_images_update on storage.objects for update to authenticated
+    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
+  drop policy if exists avatar_images_delete on storage.objects;
+  create policy avatar_images_delete on storage.objects for delete to authenticated
+    using (bucket_id = 'avatar-images' and (storage.foldername(name))[1] = auth.uid()::text);
+exception when undefined_table or invalid_schema_name or insufficient_privilege then null;
 end $$;
 
 -- ---------------------------------------------------------------------

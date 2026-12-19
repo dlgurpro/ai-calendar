@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import type { TipBind } from './ScheduleTip'
+import { AssigneeChips } from './Assignees'
 import { ddayInfo, hhmm } from '../lib/dates'
 
 export function useMedia(query: string) {
@@ -167,11 +168,7 @@ export function ScheduleCard({
         {/* 담당자는 보드 카드처럼 맨 아래 오른쪽에, 여러 명이면 줄바꿈 */}
         {s.assignee_names.length > 0 && (
           <div className={`mt-2 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2 dark:border-neutral-600 ${s.is_completed ? 'opacity-45' : ''}`}>
-            {s.assignee_names.map((n) => (
-              <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
-                {n}
-              </span>
-            ))}
+            <AssigneeChips names={s.assignee_names} />
           </div>
         )}
       </div>

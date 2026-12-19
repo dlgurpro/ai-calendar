@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { AvatarPicker } from './AvatarEditor'
 
 const KO: Record<string, string> = {
   'name already used': '같은 이름의 팀원이 이미 있어요. 다른 이름을 써 주세요.',
@@ -24,6 +25,7 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
   const [origTitle, setOrigTitle] = useState('')
   const [titleMsg, setTitleMsg] = useState('')
   const [titleOk, setTitleOk] = useState(false)
+  const [avatar, setAvatar] = useState<string | null>(null)
 
   useEffect(() => {
     const sb = supabase!
@@ -31,11 +33,12 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
       const u = data.user
       if (!u) return
       setEmail(u.email ?? '')
-      const { data: row } = await sb.from('team_members').select('display_name,job_title').eq('user_id', u.id).neq('status', 'left').limit(1).single()
+      const { data: row } = await sb.from('team_members').select('display_name,job_title,avatar_url').eq('user_id', u.id).neq('status', 'left').limit(1).single()
       const n = row?.display_name ?? ''
       setOrig(n)
       setName(n)
       setTitle(row?.job_title ?? '')
+      setAvatar((row?.avatar_url as string | null | undefined) ?? null)
       setOrigTitle(row?.job_title ?? '')
     })
   }, [])
@@ -92,6 +95,15 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
             <X size={18} />
           </button>
         </div>
+
+        <AvatarPicker
+          name={name || orig}
+          current={avatar}
+          onChanged={(u) => {
+            setAvatar(u)
+            onSaved?.()
+          }}
+        />
 
         <label className="mb-1 block text-xs font-semibold text-slate-500">이메일</label>
         <p className="mb-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-neutral-800">{email || '…'}</p>

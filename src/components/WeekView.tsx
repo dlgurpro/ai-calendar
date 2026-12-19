@@ -3,6 +3,7 @@ import type { Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { ScheduleCard, StatusChip } from './common'
 import { useScheduleTip } from './ScheduleTip'
+import { AssigneeChips } from './Assignees'
 import { Plus } from 'lucide-react'
 
 interface Props {
@@ -135,11 +136,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
                   </div>
                   {s.assignee_names.length > 0 && (
                     <div className="flex shrink-0 gap-1">
-                      {s.assignee_names.map((n) => (
-                        <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
-                          {n}
-                        </span>
-                      ))}
+                      <AssigneeChips names={s.assignee_names} />
                     </div>
                   )}
                 </div>

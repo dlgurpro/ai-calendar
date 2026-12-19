@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMyName } from './lib/store'
 import { LabelsProvider } from './lib/labels'
+import { AvatarsProvider } from './components/Assignees'
 import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
 import { TopBar, type CatFilter, type View } from './components/TopBar'
@@ -236,6 +237,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
   return (
     <LabelsProvider labels={labels}>
+    <AvatarsProvider members={members}>
     <div className="flex h-full flex-col bg-white dark:bg-[#1C1C1E]">
       <TopBar
         teamName={teamName}
@@ -389,6 +391,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>
+    </AvatarsProvider>
     </LabelsProvider>
   )
 }

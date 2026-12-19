@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { STATUS_LABEL, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { diffDays } from '../lib/dates'
+import { AssigneeChips } from './Assignees'
 import { CheckBox, DdayBadge, timeLabel, showsStatusChip, useHasCheck } from './common'
 
 const COLUMNS: Status[] = ['todo', 'in_progress', 'done']
@@ -203,11 +204,7 @@ function Card({
       {/* 담당자는 여러 명일 수 있어 줄바꿈해서 모두 보여줌 */}
       <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-neutral-600">
         {s.assignee_names.length > 0 ? (
-          s.assignee_names.map((n) => (
-            <span key={n} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
-              {n}
-            </span>
-          ))
+          <AssigneeChips names={s.assignee_names} />
         ) : (
           <span className="whitespace-nowrap rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
         )}
