@@ -161,16 +161,16 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   }, [refresh])
 
   /** 퇴사 처리 확인 창을 열 때 그 사람의 미완료(할 일·진행 중) 일정 수를 센다 */
-  const openRemove = async (uid: string) => {
-    if (confirm === 'rm:' + uid) return setConfirm(null)
-    setConfirm('rm:' + uid)
+  const openRemove = async (uid: string, kind: 'rm' | 'mv') => {
+    if (confirm === kind + ':' + uid) return setConfirm(null)
+    setConfirm(kind + ':' + uid)
     setTo('')
     setOpen(null)
     const { count } = await supabase!.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [uid]).neq('status', 'done')
     setOpen(count ?? 0)
   }
 
-  const run = async (fn: 'set_member_role' | 'transfer_owner' | 'dismiss_member', args: Record<string, string>) => {
+  const run = async (fn: 'set_member_role' | 'transfer_owner' | 'dismiss_member' | 'move_member_out', args: Record<string, string>) => {
     setMsg('')
     const { error } = await supabase!.rpc(fn, args)
     setConfirm(null)
@@ -183,7 +183,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   return (
     <>
       <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
-      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 퇴사 처리는 팀장만 할 수 있고, 팀장 본인은 먼저 팀장 넘기기를 해야 해요.</p>
+      <p className="mb-2 text-xs leading-relaxed text-slate-400">관리자는 가입 신청을 승인·거절할 수 있어요. 팀장 넘기기를 하면 내가 일반 팀원이 돼요. 퇴사 처리와 팀 변경은 팀장만 할 수 있고, 팀장 본인은 먼저 팀장 넘기기를 해야 해요. 팀 변경은 운영자 권한 등을 그대로 두고 팀에서만 빼요.</p>
       {others.length === 0 ? (
         <p className="text-xs text-slate-400">승인된 다른 팀원이 아직 없어요.</p>
       ) : (
@@ -205,14 +205,20 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                 {rootIds.includes(r.user_id) ? (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>
                 ) : (
-                  <button onClick={() => openRemove(r.user_id)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
+                  <button onClick={() => openRemove(r.user_id, 'rm')} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700 dark:hover:bg-rose-500/10">
                     퇴사 처리
                   </button>
                 )}
+                <button onClick={() => openRemove(r.user_id, 'mv')} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300">
+                  팀 변경
+                </button>
               </div>
-              {confirm === 'rm:' + r.user_id && (
+              {(confirm === 'rm:' + r.user_id || confirm === 'mv:' + r.user_id) && (
                 <div className="mt-2 rounded-lg bg-rose-50 p-2.5 text-xs dark:bg-rose-500/10">
-                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{r.display_name}님을 퇴사 처리할까요? 이 팀의 일정을 더 이상 볼 수 없고, 운영자 권한이 있으면 함께 해제돼요. 완료된 지난 일정에는 이름이 그대로 남아요.</p>
+                  <p className="leading-relaxed text-rose-600 dark:text-rose-300">{confirm === 'mv:' + r.user_id
+                      ? `${r.display_name}님을 이 팀에서 뺄까요? 이 팀의 일정을 더 이상 볼 수 없어요. 운영자 권한 등 다른 권한은 그대로예요. 새 팀의 가입 코드를 팀장이나 운영자에게 받아 직접 입력해야 하고, 새 팀에서는 승인을 기다려요.`
+                      : `${r.display_name}님을 퇴사 처리할까요? 이 팀의 일정을 더 이상 볼 수 없고, 운영자 권한이 있으면 함께 해제돼요. 완료된 지난 일정에는 이름이 그대로 남아요.`}
+                  </p>
                   {open === null ? (
                     <p className="mt-2 text-slate-500">맡은 일정을 세는 중…</p>
                   ) : open > 0 ? (
@@ -235,8 +241,8 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                     <button autoFocus onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                       취소
                     </button>
-                    <button onClick={() => run('dismiss_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
-                      퇴사 처리
+                    <button onClick={() => run(confirm === 'mv:' + r.user_id ? 'move_member_out' : 'dismiss_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                      {confirm === 'mv:' + r.user_id ? '팀에서 빼기' : '퇴사 처리'}
                     </button>
                   </div>
                 </div>

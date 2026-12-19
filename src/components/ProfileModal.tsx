@@ -148,12 +148,29 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 이 팀에서 내가 맡은 완료되지 않은 일정 수와, 넘겨받을 수 있는 다른 팀원 */
+  const [open2, setOpen2] = useState(0)
+  const [others, setOthers] = useState<{ user_id: string; display_name: string }[]>([])
+  const [to, setTo] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    const sb = supabase!
+    sb.auth.getUser().then(async ({ data }) => {
+      const me = data.user?.id
+      if (!me) return
+      const { count } = await sb.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [me]).neq('status', 'done')
+      setOpen2(count ?? 0)
+      const { data: m } = await sb.from('team_members').select('user_id,display_name').eq('status', 'approved').neq('user_id', me).order('display_name')
+      setOthers((m ?? []) as { user_id: string; display_name: string }[])
+    })
+  }, [open])
 
   const move = async () => {
-    if (!confirm('이 코드의 팀으로 옮길까요?\n\n지금 팀을 떠나 그 팀에 가입 신청해요. 지금 팀에 지정된 내 담당 일정은 그대로 남고(팀장이 바꿀 수 있어요), 이 팀의 일정은 더 이상 볼 수 없어요. 새 팀에서는 팀장이 승인해야 쓸 수 있어요.')) return
+    if (!confirm('이 코드의 팀으로 옮길까요?\n\n지금 팀을 떠나 그 팀에 가입 신청해요. 이 팀의 일정은 더 이상 볼 수 없어요. 완료되지 않은 내 담당 일정은 선택한 사람에게 넘어가고, 고르지 않으면 담당자가 그대로 남아요(팀장이 나중에 넘길 수 있어요). 새 팀에서는 팀장이 승인해야 쓸 수 있어요.')) return
     setBusy(true)
     setMsg('')
-    const { data, error } = await supabase!.rpc('switch_team', { join_code: code })
+    const { data, error } = await supabase!.rpc('switch_team', to ? { join_code: code, handover_to: to } : { join_code: code })
     if (error) {
       setBusy(false)
       return setMsg(KO[error.message] ?? error.message)
@@ -186,6 +203,19 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
               옮기기
             </button>
           </div>
+          {open2 > 0 && others.length > 0 && (
+            <label className="mt-2 block text-xs text-slate-600 dark:text-neutral-300">
+              완료되지 않은 내 담당 일정 <b>{open2}건</b>을 넘길 사람
+              <select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-neutral-600 dark:bg-neutral-800">
+                <option value="">넘기지 않음 (담당자 그대로)</option>
+                {others.map((x) => (
+                  <option key={x.user_id} value={x.user_id}>
+                    {x.display_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
           <button onClick={() => (setOpen(false), setMsg(''))} className="mt-2 text-xs text-slate-400 underline-offset-2 hover:underline">
             닫기

@@ -629,11 +629,13 @@ begin
   end if;
 end $$;
 
--- 팀 옮기기: 옮길 팀의 가입 코드를 넣으면 지금 팀을 떠나는 것과 그 팀에 가입 신청하는 것을 한 번에 처리한다.
---   · 코드가 틀리면 아무것도 바꾸지 않고 'invalid' 를 돌려준다. 맞으면 'ok'.
+-- 팀 옮기기(본인): 옮길 팀의 가입 코드를 넣으면 지금 팀을 떠나는 것과 그 팀에 가입 신청하는 것을 한 번에 처리한다.
+--   · 코드가 틀리면 아무것도 바꾸지 않고 'invalid' 를 돌려준다. 맞으면 'ok'. 운영자 권한 등 다른 권한은 그대로다.
+--   · handover_to 를 주면 떠나는 팀에서 내가 맡은 완료되지 않은 일정을 그 사람(그 팀의 승인된 팀원)에게 넘긴다.
 --   · 중간에 실패하면(팀장이라 못 떠나는 경우 등) 전체가 취소되어 원래 팀에 그대로 남는다.
 drop function if exists public.switch_team(uuid);
-create or replace function public.switch_team(join_code text)
+drop function if exists public.switch_team(text);
+create or replace function public.switch_team(join_code text, handover_to uuid default null)
 returns text language plpgsql security definer set search_path = public as $$
 declare tid uuid; cur uuid;
 begin
@@ -642,13 +644,14 @@ begin
   if tid is null then return 'invalid'; end if;
   select team_id into cur from public.team_members where user_id = auth.uid() and status <> 'left';
   if cur = tid then raise exception 'already in this team'; end if;
+  if handover_to is not null and cur is not null then perform public.handover_open_schedules(cur, auth.uid(), handover_to); end if;
   perform public.leave_team();
   perform public.join_team_by_id(tid);
   update public.team_codes set code = public.new_join_code() where team_id = tid;   -- 한 번 쓰인 코드는 새 코드로 바뀐다
   return 'ok';
 end $$;
-revoke execute on function public.switch_team(text) from public, anon;
-grant execute on function public.switch_team(text) to authenticated;
+revoke execute on function public.switch_team(text, uuid) from public, anon;
+grant execute on function public.switch_team(text, uuid) to authenticated;
 
 -- 신청 승인: 팀장·관리자만 가능. 승인 대기 중인 사람을 사용 가능(approved)으로 바꾼다.
 create or replace function public.approve_member(member_user_id uuid)
@@ -782,6 +785,24 @@ begin
 end $$;
 revoke execute on function public.dismiss_member(uuid, uuid) from public, anon;
 grant execute on function public.dismiss_member(uuid, uuid) to authenticated;
+
+-- 팀 변경(팀장이 하는 것): 팀장만 가능. 승인된 팀원을 팀에서 뺀다(status = 'left'). 운영자 권한 등 다른 권한은 그대로 둔다.
+--   · 팀장 자신은 대상이 아니다. handover_to 를 주면 그 사람의 완료되지 않은 일정을 그 사람(승인된 팀원)에게 넘긴다.
+--   · 빠진 사람은 새 팀의 가입 코드를 팀장이나 운영자에게 받아 직접 입력하고, 새 팀에서는 승인을 기다린다(일반 가입과 같다).
+create or replace function public.move_member_out(member_user_id uuid, handover_to uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare tid uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if member_user_id = auth.uid() then raise exception 'cannot remove yourself'; end if;
+  select team_id into tid from public.team_members
+    where user_id = member_user_id and status = 'approved' and role <> 'owner' and public.is_team_owner(team_id);
+  if tid is null then raise exception 'only the owner can remove an approved member'; end if;
+  if handover_to is not null then perform public.handover_open_schedules(tid, member_user_id, handover_to); end if;
+  update public.team_members set status = 'left', role = 'member' where team_id = tid and user_id = member_user_id;
+end $$;
+revoke execute on function public.move_member_out(uuid, uuid) from public, anon;
+grant execute on function public.move_member_out(uuid, uuid) to authenticated;
 
 -- 나간 팀원의 일정 인계: 팀장만 가능. 이미 팀을 나간(left) 사람이 맡은 완료되지 않은 일정을 팀원 한 명에게 한 번에 넘긴다.
 --   바꾼 일정 수를 돌려준다. (퇴사 처리·팀 변경 때 못 넘긴 일정을 나중에 넘기는 용도)
