@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, UserCircle2, UserPlus, X } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, EyeOff, Moon, LogOut, PanelRight, Search, Settings2, Sun, ClipboardList, UserCircle2, UserPlus, Users, X } from 'lucide-react'
 import { useLabels } from '../lib/labels'
 
 export type View = 'month' | 'week' | 'board'
@@ -14,6 +14,13 @@ interface Props {
   onNext: () => void
   filter: CatFilter
   onFilter: (f: CatFilter) => void
+  /** 담당자 필터: 'all'(전체) · 'none'(담당자 없음) · 팀원 id */
+  who: string
+  onWho: (v: string) => void
+  /** 고를 수 있는 담당자 목록 (맨 앞의 전체·내 담당·담당자 없음은 TopBar 가 붙인다) */
+  whoOptions: { id: string; name: string }[]
+  /** 내 계정 id (있으면 '내 담당' 항목을 붙임) */
+  meId?: string | null
   hideDone: boolean
   onHideDone: (v: boolean) => void
   query: string
@@ -159,6 +166,30 @@ export function TopBar(p: Props) {
 
       {/* 종류 필터 칩: 화면이 넓어져도 위로 올라가지 않고 항상 아랫줄에 둔다 */}
       <div className="no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 [@media(max-height:480px)]:hidden">
+        {/* 담당자 필터: 월간·주간·칸반 모두 같은 기준으로 걸러 보여준다 */}
+        <label
+          className={`flex shrink-0 items-center gap-1 rounded-full py-1 pl-2.5 pr-1.5 text-xs font-semibold ${
+            p.who === 'all' ? 'bg-slate-100 text-slate-500 dark:bg-neutral-800' : 'bg-brand-500 text-white'
+          }`}
+        >
+          <Users size={13} />
+          <select
+            aria-label="담당자 선택"
+            value={p.who}
+            onChange={(e) => p.onWho(e.target.value)}
+            className="max-w-[9rem] cursor-pointer truncate bg-transparent py-0 pr-1 text-xs font-semibold outline-none [&>option]:text-slate-800"
+          >
+            <option value="all">전체 담당자</option>
+            {p.meId && <option value={p.meId}>내 담당</option>}
+            <option value="none">담당자 없음</option>
+            {p.whoOptions.filter((m) => m.id !== p.meId).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-neutral-700" />
         <Chips {...p} />
       </div>
     </header>

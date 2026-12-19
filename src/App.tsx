@@ -56,6 +56,11 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   }, [rawItems, members])
   /** 새로 담당자로 고를 수 있는 팀원 (떠난 팀원은 이름 표시에만 쓰고 제외) */
   const activeMembers = useMemo(() => members.filter((m) => !m.left), [members])
+  /** 담당자 필터에서 고를 수 있는 사람: 팀원 전부 + 일정에 담당으로 남아 있는 떠난 팀원 */
+  const whoOptions = useMemo(() => {
+    const used = new Set(rawItems.flatMap((s) => s.assignee_ids))
+    return members.filter((m) => !m.left || used.has(m.id)).map((m) => ({ id: m.id, name: m.left ? `${m.name} (탈퇴)` : m.name }))
+  }, [members, rawItems])
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -95,6 +100,8 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     setViewRaw(v)
   }
   const [filter, setFilter] = useState<CatFilter>('all')
+  /** 담당자 필터: 'all' · 'none'(담당자 없음) · 팀원 id */
+  const [who, setWho] = useState('all')
   const [hideDone, setHideDone] = useState(false)
   const [query, setQuery] = useState('')
   const [boardAll, setBoardAll] = useState(true)
@@ -117,9 +124,10 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     return items.filter(
       (s) =>
         (filter === 'all' || s.category === filter) &&
+        (who === 'all' || (who === 'none' ? s.assignee_ids.length === 0 : s.assignee_ids.includes(who))) &&
         (!q || [s.title, s.memo ?? '', ...s.assignee_names].some((t) => t.toLowerCase().includes(q))),
     )
-  }, [items, filter, query])
+  }, [items, filter, who, query])
   const visible = useMemo(() => (hideDone ? base.filter((s) => !s.is_completed) : base), [base, hideDone])
 
   /** 라벨을 지우면 그 라벨의 일정은 '기타'로 옮깁니다 */
@@ -226,6 +234,10 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onNext={() => shift(1)}
         filter={filter}
         onFilter={setFilter}
+        who={who}
+        onWho={setWho}
+        whoOptions={whoOptions}
+        meId={me.id}
         hideDone={hideDone}
         onHideDone={setHideDone}
         query={query}
