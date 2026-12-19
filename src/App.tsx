@@ -24,6 +24,7 @@ import { ProfileModal } from './components/ProfileModal'
 import { OperatorModal } from './components/OperatorPanel'
 import { JoinToast } from './components/JoinToast'
 import { BriefingModal } from './components/BriefingModal'
+import { StartReminder } from './components/StartReminder'
 import { useMedia } from './components/common'
 import { useSwipe } from './lib/useSwipe'
 
@@ -392,6 +393,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           onClose={() => setBriefOpen(false)}
         />
       )}
+      {teamId && !guest && <StartReminder items={items} meId={me.id} onOpen={open} />}
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => setProfileOpen(false)} />}
