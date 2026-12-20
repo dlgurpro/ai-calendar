@@ -98,16 +98,21 @@ export function syncStatus(prev: Pick<Schedule, 'status' | 'is_completed'>, patc
   return out
 }
 
-/** 지나면 자동 완료되는 기본 종류: 교육·행사·연차·휴가. DB 의 is_auto_done_due 와 같은 규칙 */
-const AUTO_DONE = new Set(['edu', 'event', 'leave', 'vacation'])
+/** 날짜에 따라 상태가 저절로 바뀌는 기본 종류: 교육·행사·연차·휴가. DB 의 auto_schedule_status 와 같은 규칙 */
+const AUTO_STATUS = new Set(['edu', 'event', 'leave', 'vacation'])
 
-/** 끝나는 시각이 지난 교육·행사·연차·휴가는 완료로 바꿔 돌려준다 (데모 모드용. Supabase 모드는 DB 함수가 처리) */
-export function autoComplete(s: Schedule, now = new Date()): Schedule {
-  if (s.status === 'done' || !AUTO_DONE.has(s.category)) return s
-  const end = new Date(`${s.end_date}T00:00`)
-  const [h, m] = (s.is_all_day || !s.end_time ? '24:00' : s.end_time).split(':').map(Number)
-  end.setHours(h, m)
-  return end <= now ? { ...s, status: 'done', is_completed: true } : s
+/** 시작했으면 진행 중, 끝났으면 완료로 바꿔 돌려준다. 앞으로만 넘긴다 (데모 모드용. Supabase 모드는 DB 함수가 처리) */
+export function autoStatus(s: Schedule, now = new Date()): Schedule {
+  if (s.status === 'done' || !AUTO_STATUS.has(s.category)) return s
+  const at = (date: string, time: string) => {
+    const d = new Date(`${date}T00:00`)
+    const [h, m] = time.split(':').map(Number)
+    d.setHours(h, m)
+    return d
+  }
+  if (at(s.end_date, (!s.is_all_day && s.end_time) || '24:00') <= now) return { ...s, status: 'done', is_completed: true }
+  if (at(s.start_date, (!s.is_all_day && s.start_time) || '00:00') <= now) return { ...s, status: 'in_progress' }
+  return s
 }
 
 /** 달력에서 막대(Bar)로 그리는 일정: 종일 또는 연속(여러 날) */

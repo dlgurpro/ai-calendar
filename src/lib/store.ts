@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { MOCK_SCHEDULES } from './mock'
-import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, autoComplete, type Label, type Member, type NewSchedule, type Schedule } from './types'
+import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, autoStatus, type Label, type Member, type NewSchedule, type Schedule } from './types'
 
 const KEY = 'ai-calendar-mock-v3'
 const LABEL_KEY = 'ai-calendar-labels-v1'
@@ -36,7 +36,7 @@ function toRow<T extends object>(o: T): Omit<T, 'assignee_names'> {
 
 /** Mock 모드: localStorage 영속 / Supabase 모드: DB + Realtime */
 export function useSchedules(teamId: string | null) {
-  const [items, setItems] = useState<Schedule[]>(() => (supabase ? [] : loadMock().map((s) => autoComplete(s))))
+  const [items, setItems] = useState<Schedule[]>(() => (supabase ? [] : loadMock().map((s) => autoStatus(s))))
   const itemsRef = useRef(items)
   itemsRef.current = items
   /** 일정을 한 번이라도 불러왔는가 (데모 모드는 처음부터 true). 브리핑이 빈 목록으로 먼저 뜨지 않게 한다 */
@@ -50,9 +50,9 @@ export function useSchedules(teamId: string | null) {
     if (!supabase || !teamId) return
     const sb = supabase
     let alive = true
-    // 지난 교육·행사·연차·휴가 완료 처리. 바뀐 행은 실시간 구독으로 들어온다. 둘러보기(anon)는 권한이 없어 아무 일도 안 한다
+    // 교육·행사·연차·휴가의 상태를 시각에 맞춘다(진행 중·완료). 바뀐 행은 실시간 구독으로 들어온다. 둘러보기(anon)는 권한이 없어 아무 일도 안 한다
     const completePast = () => sb.rpc('complete_past_schedules')
-    // 처음에는 완료 처리를 마친 뒤 불러와서, 지난 일정이 잠깐 미완료로 보이지 않게 한다 (실패해도 불러온다)
+    // 처음에는 상태를 맞춘 뒤 불러와서, 예전 상태가 잠깐 보이지 않게 한다 (실패해도 불러온다)
     completePast().then(async () => {
       const { data } = await sb.from('schedules').select('*').eq('team_id', teamId)
       if (!alive) return
