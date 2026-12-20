@@ -268,13 +268,13 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         />
         {signup && <PasswordInput autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={setPw2} onEnter={() => ready && go()} />}
         {signup && <input className={`${input} uppercase`} placeholder="가입 코드 (팀장에게 받은 코드)" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
-        {/* 로그인 화면에서는 둘러보기를 강조하려고 로그인 버튼은 테두리만 둔다. 회원가입에서는 '가입하기'가 주 버튼 */}
-        <button className={signup ? btn : outlineBtn} disabled={!ready || busy} onClick={go}>
+        <button className={btn} disabled={!ready || busy} onClick={go}>
           {signup ? '가입하기' : '로그인'}
         </button>
         {msg && <p className="text-xs text-rose-500">{msg}</p>}
         <button
-          className={signup ? outlineBtn : `${btn} flex items-center justify-center gap-2 !py-3.5 !text-base shadow-md shadow-brand-500/30`}
+          // 로그인 화면에서는 로그인 버튼(브랜드 색)과 구분되게 주황색으로 크게 강조한다
+          className={signup ? outlineBtn : 'flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3.5 text-base font-bold text-white shadow-md shadow-amber-500/30 hover:bg-amber-600 disabled:opacity-50'}
           disabled={busy}
           onClick={async () => {
             setBusy(true)
