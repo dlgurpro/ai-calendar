@@ -123,8 +123,8 @@ export function TopBar(p: Props) {
         </div>
       </div>
 
-      {/* 중앙: 알약 세그먼트. 1280px 미만은 버튼 묶음이 아랫줄로 내려갈 수 있어, 윗줄 오른쪽 끝에 붙인다(아랫줄 버튼과 오른쪽 선이 맞게) */}
-      <div className="order-last mx-auto flex w-full rounded-full bg-slate-100 p-0.5 dark:bg-neutral-800 sm:order-none sm:mr-0 sm:w-auto xl:mx-auto">
+      {/* 중앙: 알약 세그먼트. 1280px 미만은 버튼 묶음이 아랫줄로 내려갈 수 있어, 가운데·오른쪽으로 띄우지 않고 월 이동 바로 뒤에 붙인다 */}
+      <div className="order-last mx-auto flex w-full rounded-full bg-slate-100 p-0.5 dark:bg-neutral-800 sm:order-none sm:mx-0 sm:w-auto xl:mx-auto">
         {VIEWS.map(([v, label]) => (
           <button
             key={v}
@@ -139,7 +139,7 @@ export function TopBar(p: Props) {
       </div>
 
       {/* 우측 */}
-      <div className="ml-auto flex items-center gap-1.5 xl:ml-0">
+      <div className="ml-auto flex items-center gap-1.5 sm:ml-0">
         {p.me && <MeBadge me={p.me} className="mr-1 hidden sm:flex" />}
         <button
           onClick={() => p.onHideDone(!p.hideDone)}
