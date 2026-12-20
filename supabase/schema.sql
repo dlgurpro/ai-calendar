@@ -192,6 +192,13 @@ alter table public.team_members enable row level security;
 alter table public.schedules enable row level security;
 alter table public.labels enable row level security;
 
+-- 테이블 권한: Supabase 는 새로 만든 테이블에 API 권한을 자동으로 주지 않으므로 여기서 직접 준다.
+--   권한이 없으면 'permission denied' 가 난다. 어떤 행을 볼 수 있는지는 아래 정책(RLS)이 따로 제한한다.
+--   팀·팀원은 읽기만 준다(쓰기는 6번의 함수로만). anon 읽기는 둘러보기용이다.
+grant select on public.teams, public.team_members to authenticated;
+grant select, insert, update, delete on public.schedules, public.labels to authenticated;
+grant select on public.schedules, public.labels to anon;
+
 -- 팀 정보: 승인된 팀원만 읽는다. (쓰기 정책 없음 → 팀 생성은 create_team 함수로만)
 drop policy if exists teams_select on public.teams;
 create policy teams_select on public.teams for select using (public.is_team_member(id));
@@ -289,11 +296,11 @@ create policy labels_public_select on public.labels for select to anon using (pu
 --   흐름
 --     ① 이메일+비밀번호로 가입한다. 확인 메일은 보내지 않는다.
 --        (Supabase 대시보드 Authentication → Sign In / Providers → Email 의 'Confirm email' 을 꺼 둔다)
---     ② 로그인한 사람이 아직 어느 팀에도 없으면 팀 목록(list_teams)에서 팀을 고르거나 새 팀을 만든다.
---        · 새 팀: 운영자(app_admins)만 create_team 으로 만든다. 팀장은 정하지 않고, 처음 가입 신청한 사람이 팀장이 된다.
---        · 기존 팀: request_join 으로 '승인 대기(pending)'가 된다. 이 상태로는 팀 데이터를 못 본다.
+--     ② 로그인한 사람이 아직 어느 팀에도 없으면 가입 코드를 넣어 가입 신청한다. (팀 목록은 공개하지 않는다)
+--        · 새 팀: 운영자와 팀장이 create_team 으로 만든다. 팀장은 정하지 않고, 처음 가입 신청한 사람이 팀장이 된다.
+--        · 가입 신청: request_join(가입 코드) 으로 '승인 대기(pending)'가 된다. 이 상태로는 팀 데이터를 못 본다.
 --     ③ 팀장이 approve_member 로 승인하면 'approved' 가 되어 쓸 수 있다. reject_member 는 신청을 지운다.
---     ④ 팀을 옮기려면 leave_team 으로 지금 팀을 떠난 뒤(②로 돌아감) 다른 팀을 고른다.
+--     ④ 팀을 옮기려면 leave_team 으로 지금 팀을 떠난 뒤(②로 돌아감) 다른 팀의 가입 코드를 넣는다. (한 번에 하려면 switch_team)
 --        떠난 기록은 지우지 않고 status = 'left' 로 남겨서, 옛 팀 일정의 담당자 이름이 계속 보이게 한다.
 --   한 사람은 한 팀에만 속한다. (team_members_one_team_idx)
 --
