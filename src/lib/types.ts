@@ -98,5 +98,17 @@ export function syncStatus(prev: Pick<Schedule, 'status' | 'is_completed'>, patc
   return out
 }
 
+/** 지나면 자동 완료되는 기본 종류: 교육·행사·연차·휴가. DB 의 is_auto_done_due 와 같은 규칙 */
+const AUTO_DONE = new Set(['edu', 'event', 'leave', 'vacation'])
+
+/** 끝나는 시각이 지난 교육·행사·연차·휴가는 완료로 바꿔 돌려준다 (데모 모드용. Supabase 모드는 DB 함수가 처리) */
+export function autoComplete(s: Schedule, now = new Date()): Schedule {
+  if (s.status === 'done' || !AUTO_DONE.has(s.category)) return s
+  const end = new Date(`${s.end_date}T00:00`)
+  const [h, m] = (s.is_all_day || !s.end_time ? '24:00' : s.end_time).split(':').map(Number)
+  end.setHours(h, m)
+  return end <= now ? { ...s, status: 'done', is_completed: true } : s
+}
+
 /** 달력에서 막대(Bar)로 그리는 일정: 종일 또는 연속(여러 날) */
 export const isBar = (s: Schedule) => s.is_all_day || s.end_date > s.start_date

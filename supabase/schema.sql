@@ -106,6 +106,14 @@ create index if not exists schedules_team_date_idx on public.schedules (team_id,
 -- 보드에서 '이 팀의 단계별 일정'을 빨리 찾기 위한 색인
 create index if not exists schedules_team_status_idx on public.schedules (team_id, status);
 
+-- 지나면 자동 완료되는 일정인가: 교육·행사·연차·휴가(기본 라벨 id)이고 끝나는 시각(한국 시간)이 지난 것.
+--   종일이거나 종료 시각이 없으면 종료일이 다 지나야 한다. 앱의 types.ts(AUTO_DONE)와 같은 규칙이다.
+create or replace function public.is_auto_done_due(category text, end_date date, end_time time, is_all_day boolean)
+returns boolean language sql stable set search_path = public as $$
+  select category in ('edu', 'event', 'leave', 'vacation')
+     and end_date + (case when is_all_day then time '24:00' else coalesce(end_time, time '24:00') end) <= (now() at time zone 'Asia/Seoul');
+$$;
+
 -- 상태 동기화 트리거: status(보드)와 is_completed(체크박스)를 서로 맞추고 updated_at 을 갱신한다.
 --   · 체크박스로 완료하면 status = 'done',  보드에서 완료로 옮기면 is_completed = true
 --   · 완료를 해제하면 status 는 'todo' 로 돌아간다 (진행 중이던 것도 할 일로)
@@ -130,6 +138,14 @@ begin
       elsif old.status = 'done' then
         new.status := 'todo';
       end if;
+    end if;
+    -- 지나서 완료된 교육·행사·연차·휴가의 날짜를 앞으로 옮기면 다시 '할 일'로 돌린다
+    if new.status = 'done'
+       and public.is_auto_done_due(old.category, old.end_date, old.end_time, old.is_all_day)
+       and not public.is_auto_done_due(new.category, new.end_date, new.end_time, new.is_all_day)
+       and (new.end_date, new.end_time, new.is_all_day) is distinct from (old.end_date, old.end_time, old.is_all_day) then
+      new.status := 'todo';
+      new.is_completed := false;
     end if;
   end if;
   new.updated_at := now();
@@ -239,6 +255,11 @@ create or replace function public.guard_schedule_assignee()
 returns trigger language plpgsql as $$
 begin
   if auth.uid() is null then return new; end if;
+  -- 지난 교육·행사·연차·휴가를 완료로 바꾸는 것은 담당자가 아니어도 된다 (자동 완료. 담당자는 그대로여야 한다)
+  if new.status = 'done' and new.assignee_ids is not distinct from old.assignee_ids
+     and public.is_auto_done_due(old.category, old.end_date, old.end_time, old.is_all_day) then
+    return new;
+  end if;
   if new.status is distinct from old.status
      or new.is_completed is distinct from old.is_completed
      or new.assignee_ids is distinct from old.assignee_ids then
@@ -256,6 +277,20 @@ drop trigger if exists schedules_guard_assignee on public.schedules;
 create trigger schedules_guard_assignee
   before update on public.schedules
   for each row execute function public.guard_schedule_assignee();
+
+-- 지난 교육·행사·연차·휴가를 완료 처리한다. 앱이 열릴 때와 열려 있는 동안 주기적으로 부른다. 내 팀의 일정만 바꾸고, 바꾼 수를 돌려준다.
+create or replace function public.complete_past_schedules()
+returns integer language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  update public.schedules s set status = 'done'
+   where public.is_team_member(s.team_id) and s.status <> 'done'
+     and public.is_auto_done_due(s.category, s.end_date, s.end_time, s.is_all_day);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.complete_past_schedules() from public, anon;
+grant execute on function public.complete_past_schedules() to authenticated;
 
 -- 둘러보기(로그인 없이 읽기 전용): teams.is_public 이 켜진 팀만 일정과 업무 종류를 읽을 수 있다.
 --   · 읽기만 열린다. 쓰기 정책은 없으므로 로그인하지 않은 사람은 아무것도 추가·수정·삭제할 수 없다.
