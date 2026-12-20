@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { ConfirmDialog } from './ConfirmDialog'
 
 const KO: Record<string, string> = {
   'only the operator or an owner can create teams': '운영자나 팀장만 팀을 만들 수 있어요.',
@@ -52,7 +53,12 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
   const [made, setMade] = useState<{ name: string; code: string } | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<{ kind: 'regen'; team: { id: string; name: string } } | { kind: 'remove'; operator: OpRow } | null>(null)
   /** 팀장 지정: 팀·새 팀장 이메일·기존 팀장 처리(기본값 없음)·확인 창 */
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetMessage, setResetMessage] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
   const [ownTeam, setOwnTeam] = useState('')
   const [ownEmail, setOwnEmail] = useState('')
   const [oldWay, setOldWay] = useState<'' | 'keep' | 'dismiss'>('')
@@ -86,7 +92,6 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
     load()
   }
   const regen = async (t: { id: string; name: string }) => {
-    if (!confirm(`‘${t.name}’ 팀의 가입 코드를 새로 만들까요?\n\n예전 코드는 바로 쓸 수 없게 돼요. 이미 가입한 팀원에게는 영향이 없어요.`)) return
     const { error } = await supabase!.rpc('regenerate_team_code', { target_team: t.id })
     if (error) setMsg(err(error.message))
     load()
@@ -113,7 +118,6 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
   }
   const askDesignate = () => (oldWay === 'dismiss' ? setOwnConfirm(true) : designate())
   const removeOp = async (o: OpRow) => {
-    if (!confirm(`${o.display_name}님의 운영자 권한을 해제할까요?\n\n팀원·팀장 신분은 그대로예요.`)) return
     const { error } = await supabase!.rpc('remove_operator', { target_user: o.user_id })
     if (error) setMsg(err(error.message))
     load()
@@ -145,7 +149,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
               <li key={t.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
                 <p className="min-w-0 flex-1 truncate text-sm font-semibold">{t.name}</p>
                 <CodeLine code={t.code} />
-                <button onClick={() => regen(t)} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
+                <button onClick={() => setConfirmAction({ kind: 'regen', team: t })} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
                   <RefreshCw size={13} />
                 </button>
               </li>
@@ -168,7 +172,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
                   <p className="text-[11px] text-slate-400">팀원 {t.member_count}명</p>
                 </div>
                 <CodeLine code={t.code} />
-                <button onClick={() => regen(t)} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
+                <button onClick={() => setConfirmAction({ kind: 'regen', team: t })} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
                   <RefreshCw size={13} />
                 </button>
               </li>
@@ -221,6 +225,31 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
         </>
       )}
 
+      {isOp && <section className="mt-5 space-y-2">
+        <h3 className="text-sm font-bold">계정 초기화</h3>
+        <p className="text-xs text-slate-500">본인 확인 후 이메일과 임시 비밀번호를 입력해 주세요. 인증기와 기존 로그인 세션도 초기화됩니다.</p>
+        <input type="email" className={inputCls + ' w-full'} placeholder="대상 이메일" value={resetEmail} onChange={e => setResetEmail(e.target.value)} />
+        <input type="text" className={inputCls + ' w-full'} placeholder="임시 비밀번호 (6자 이상)" value={resetPassword} onChange={e => setResetPassword(e.target.value)} />
+        <button className={btnCls + ' w-full py-2'} disabled={busy || !resetEmail.trim() || resetPassword.length < 6} onClick={() => setConfirmReset(true)}>계정 초기화</button>
+        {resetMessage && <p role="status" className="text-xs">{resetMessage}</p>}
+      </section>}
+      {confirmReset && <ConfirmDialog title="계정을 초기화할까요?"
+        description={resetEmail.trim() + ' 계정의 비밀번호와 인증기를 초기화하고 기존 로그인 세션을 종료합니다.'}
+        confirmLabel="초기화" tone="danger" onCancel={() => setConfirmReset(false)}
+        onConfirm={() => {
+          setConfirmReset(false)
+          setBusy(true)
+          setResetMessage('')
+          void supabase!.rpc('operator_reset_password', { target_email: resetEmail.trim(), new_password: resetPassword }).then(({ error }) => {
+            setBusy(false)
+            if (error) setResetMessage(err(error.message))
+            else {
+              setResetMessage('초기화했어요. 임시 비밀번호를 본인에게 전달해 주세요.')
+              setResetPassword('')
+            }
+          })
+        }} />}
+
       <h3 className="mb-1 mt-5 text-sm font-bold">운영자</h3>
       <p className="mb-2 text-xs leading-relaxed text-slate-400">가입한 이메일을 적으면 그 사람이 운영자가 돼요. 팀원·팀장 신분은 그대로예요. 믿을 수 있는 사람에게만 지정하세요.</p>
       <ul className="space-y-1.5">
@@ -234,7 +263,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
             {o.is_root ? (
               <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>
             ) : (
-              <button onClick={() => removeOp(o)} className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700">
+              <button onClick={() => setConfirmAction({ kind: 'remove', operator: o })} className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:bg-neutral-700">
                 해제
               </button>
             )}
@@ -248,6 +277,21 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
         </button>
       </div>
       {msg && <p className="mt-2 text-xs text-rose-500">{msg}</p>}
+      {confirmAction && <ConfirmDialog
+        title={confirmAction.kind === 'regen' ? '가입 코드를 새로 만들까요?' : '운영자 권한을 해제할까요?'}
+        description={confirmAction.kind === 'regen' ? `‘${confirmAction.team.name}’ 팀의 기존 코드는 바로 사용할 수 없게 됩니다.` : `${confirmAction.operator.display_name}님의 운영자 권한을 해제합니다. 팀원·팀장 신분은 그대로예요.`}
+        detail={confirmAction.kind === 'regen' ? '이미 가입한 팀원에게는 영향이 없어요.' : undefined}
+        confirmLabel={confirmAction.kind === 'regen' ? '새 코드 만들기' : '권한 해제'}
+        tone={confirmAction.kind === 'remove' ? 'danger' : 'brand'}
+        icon={confirmAction.kind === 'regen' ? <RefreshCw size={19} /> : <X size={19} />}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          const action = confirmAction
+          setConfirmAction(null)
+          if (action.kind === 'regen') void regen(action.team)
+          else void removeOp(action.operator)
+        }}
+      />}
     </div>
   )
 }

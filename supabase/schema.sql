@@ -733,7 +733,9 @@ begin
       and public.is_team_admin(team_id);
 end $$;
 
--- 팀원 비밀번호 초기화: 팀장만 가능. 메일 없이 팀장이 임시 비밀번호를 정해 주는 방식이다.
+-- 초기 팀원 비밀번호 초기화 정의. 파일 뒤쪽의 계정 초기화 및 비밀번호 변경 강제
+-- 구간에서 이 함수를 다시 정의하므로, 전체 파일 실행 후에는 마지막 정의가 적용된다.
+-- 아래 설명은 초기 정의에 관한 것이며 최종 권한과 동작은 뒤쪽 주석을 참고한다.
 --   · 대상은 같은 팀의 '승인된 팀원·관리자'만 (팀장 자신, 신청자는 불가)
 --   · 비밀번호는 Supabase 로그인(GoTrue)과 같은 bcrypt 형식으로 auth.users 에 저장한다
 --   · 바꾸면 그 사람의 기존 로그인 세션을 모두 지워 다시 로그인하게 한다
@@ -1024,8 +1026,591 @@ exception when duplicate_object then null;
 end $$;
 
 -- ---------------------------------------------------------------------
+-- 일정 댓글 및 담당자 알림 (기존 팀에는 이 블록만 별도로 실행)
+-- ---------------------------------------------------------------------
+-- 일정 댓글과 담당자 알림: 기존 일정 데이터를 보존하는 추가 마이그레이션
+-- 기존 Supabase 프로젝트의 SQL Editor에서 이 파일 전체를 실행하세요.
+-- 재실행할 때 테이블과 댓글 데이터는 유지하고, 정책과 함수는 최신 내용으로 교체합니다.
+
+-- 댓글은 저장된 일정에 연결됩니다. 일정을 삭제하면 해당 댓글도 함께 삭제됩니다.
+-- 작성자는 로그인 계정 ID로 저장하며 댓글은 공백을 제외하고 1~2,000자여야 합니다.
+create table if not exists public.schedule_comments (
+  id uuid primary key default gen_random_uuid(),
+  schedule_id uuid not null references public.schedules(id) on delete cascade,
+  author_id uuid not null references auth.users(id),
+  body text not null check (char_length(trim(body)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+-- 일정 상세에서 댓글을 작성 시간순으로 빠르게 불러오기 위한 인덱스
+create index if not exists schedule_comments_schedule_idx on public.schedule_comments(schedule_id, created_at);
+-- 댓글마다 담당자별 알림을 저장합니다. 읽기 전에는 read_at이 NULL입니다.
+-- 댓글이 삭제되면 연결된 알림도 삭제되며, 같은 담당자에게 중복 알림을 만들지 않습니다.
+create table if not exists public.comment_notifications (
+  id uuid primary key default gen_random_uuid(),
+  comment_id uuid not null references public.schedule_comments(id) on delete cascade,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(comment_id, recipient_id)
+);
+-- 내 알림을 최신순으로 조회하기 위한 인덱스
+create index if not exists comment_notifications_recipient_idx on public.comment_notifications(recipient_id, created_at desc);
+-- 행 단위 보안을 켜고 앱에 필요한 최소 테이블 권한만 허용합니다.
+-- 알림은 사용자가 직접 만들거나 수정할 수 없습니다.
+alter table public.schedule_comments enable row level security;
+alter table public.comment_notifications enable row level security;
+grant select, insert on public.schedule_comments to authenticated;
+grant select on public.comment_notifications to authenticated;
+-- 승인된 같은 팀원만 해당 일정의 댓글을 볼 수 있습니다.
+drop policy if exists comments_select on public.schedule_comments;
+create policy comments_select on public.schedule_comments for select to authenticated using (exists (select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)));
+-- 같은 팀 일정에만 댓글을 작성할 수 있고 작성자 ID는 로그인 계정과 같아야 합니다.
+drop policy if exists comments_insert on public.schedule_comments;
+create policy comments_insert on public.schedule_comments for insert to authenticated with check (author_id = auth.uid() and exists (select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)));
+-- 알림은 수신자 본인만 볼 수 있고, 해당 일정의 팀원 자격도 유지해야 합니다.
+drop policy if exists comment_notifications_select on public.comment_notifications;
+create policy comment_notifications_select on public.comment_notifications for select to authenticated using (recipient_id = auth.uid() and exists (select 1 from public.schedule_comments c join public.schedules s on s.id = c.schedule_id where c.id = comment_id and public.is_team_member(s.team_id)));
+-- 댓글이 저장되면 일정의 현재 담당자 중 승인된 팀원에게 알림을 만듭니다.
+-- 댓글 작성자 자신은 제외하고 중복 담당자에게는 알림을 한 번만 만듭니다.
+-- SECURITY DEFINER는 사용자에게 알림 테이블 직접 쓰기 권한을 주지 않기 위해 사용합니다.
+create or replace function public.notify_schedule_comment() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.comment_notifications(comment_id, recipient_id)
+  select distinct new.id, m.user_id from public.schedules s
+  cross join lateral unnest(s.assignee_ids) as a(user_id)
+  join public.team_members m on m.team_id = s.team_id and m.user_id = a.user_id and m.status = 'approved'
+  where s.id = new.schedule_id and m.user_id <> new.author_id
+  on conflict do nothing;
+  return new;
+end $$;
+-- 알림 생성 함수는 클라이언트가 직접 실행하지 않고 아래 트리거가 실행합니다.
+revoke all on function public.notify_schedule_comment() from public;
+-- 댓글 한 건이 등록될 때마다 알림 생성 함수를 실행합니다.
+drop trigger if exists schedule_comment_notify on public.schedule_comments;
+create trigger schedule_comment_notify after insert on public.schedule_comments for each row execute function public.notify_schedule_comment();
+-- 알림을 확인하면 최초 확인 시간을 기록합니다.
+-- 로그인한 수신자 본인의 알림만, 해당 팀의 구성원인 동안 읽음 처리할 수 있습니다.
+create or replace function public.read_comment_notification(notification_id uuid) returns void language sql security definer set search_path = public, pg_temp as $$
+  update public.comment_notifications n set read_at = coalesce(n.read_at, now())
+  where n.id = notification_id and n.recipient_id = auth.uid()
+    and exists (select 1 from public.schedule_comments c join public.schedules s on s.id = c.schedule_id where c.id = n.comment_id and public.is_team_member(s.team_id));
+$$;
+-- 읽음 처리는 로그인 사용자에게만 허용합니다.
+revoke all on function public.read_comment_notification(uuid) from public, anon;
+grant execute on function public.read_comment_notification(uuid) to authenticated;
+
+-- 사용자가 자기 댓글 알림을 직접 삭제합니다.
+create or replace function public.delete_comment_notification(notification_id uuid)
+returns void language sql security definer set search_path = public, pg_temp as $$
+  delete from public.comment_notifications n
+  where n.id = notification_id and n.recipient_id = auth.uid()
+    and exists (
+      select 1 from public.schedule_comments c
+      join public.schedules s on s.id = c.schedule_id
+      where c.id = n.comment_id and public.is_team_member(s.team_id)
+    );
+$$;
+revoke all on function public.delete_comment_notification(uuid) from public, anon;
+grant execute on function public.delete_comment_notification(uuid) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- 댓글 대댓글과 이모지 반응
+-- ---------------------------------------------------------------------
+-- 댓글 대댓글과 이모지 반응을 추가합니다. 기존 댓글과 알림은 유지합니다.
+-- 먼저 일정 댓글 및 알림 SQL이 적용되어 있어야 합니다.
+
+-- 원댓글 ID: NULL이면 원댓글, 값이 있으면 해당 댓글의 대댓글입니다.
+-- 원댓글이 삭제되면 그 아래 대댓글도 삭제됩니다.
+alter table public.schedule_comments
+  add column if not exists parent_id uuid references public.schedule_comments(id) on delete cascade;
+create index if not exists schedule_comments_parent_idx on public.schedule_comments(parent_id);
+
+-- 대댓글의 부모는 반드시 같은 일정의 원댓글이어야 합니다.
+-- 다른 일정 댓글이나 또 다른 대댓글 아래로 연결하는 것을 막습니다.
+create or replace function public.validate_comment_parent()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  if new.parent_id is not null and not exists (
+    select 1 from public.schedule_comments p
+    where p.id = new.parent_id and p.schedule_id = new.schedule_id and p.parent_id is null
+  ) then
+    raise exception '같은 일정의 원댓글에만 답글을 달 수 있습니다.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.validate_comment_parent() from public;
+drop trigger if exists schedule_comment_validate_parent on public.schedule_comments;
+create trigger schedule_comment_validate_parent before insert or update of parent_id, schedule_id
+  on public.schedule_comments for each row execute function public.validate_comment_parent();
+
+-- 반응은 댓글·사용자·이모지 조합당 하나만 저장합니다.
+-- 댓글이 삭제되면 관련 반응도 삭제됩니다.
+create table if not exists public.comment_reactions (
+  comment_id uuid not null references public.schedule_comments(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  emoji text not null check (emoji in ('👍', '❤️', '😊', '🎉', '🙏')),
+  created_at timestamptz not null default now(),
+  primary key (comment_id, user_id, emoji)
+);
+create index if not exists comment_reactions_comment_idx on public.comment_reactions(comment_id);
+alter table public.comment_reactions enable row level security;
+grant select, insert, delete on public.comment_reactions to authenticated;
+
+-- 댓글이 속한 일정의 승인된 팀원만 반응을 볼 수 있습니다.
+drop policy if exists comment_reactions_select on public.comment_reactions;
+create policy comment_reactions_select on public.comment_reactions for select to authenticated
+  using (exists (select 1 from public.schedule_comments c join public.schedules s on s.id = c.schedule_id
+    where c.id = comment_id and public.is_team_member(s.team_id)));
+-- 본인 계정으로만 같은 팀의 댓글에 반응을 추가할 수 있습니다.
+drop policy if exists comment_reactions_insert on public.comment_reactions;
+create policy comment_reactions_insert on public.comment_reactions for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.schedule_comments c join public.schedules s on s.id = c.schedule_id
+    where c.id = comment_id and public.is_team_member(s.team_id)));
+-- 본인의 반응만 취소할 수 있으며 팀원 자격이 필요합니다.
+drop policy if exists comment_reactions_delete on public.comment_reactions;
+create policy comment_reactions_delete on public.comment_reactions for delete to authenticated
+  using (user_id = auth.uid() and exists (select 1 from public.schedule_comments c join public.schedules s on s.id = c.schedule_id
+    where c.id = comment_id and public.is_team_member(s.team_id)));
+
+-- 대댓글도 기존 댓글 알림 규칙에 따라 일정 담당자에게 알립니다.
+-- 이모지 반응은 별도의 알림을 만들지 않습니다.
+
+-- ---------------------------------------------------------------------
+-- 댓글 작성자 수정 및 삭제 권한
+-- ---------------------------------------------------------------------
+-- 댓글 작성자 본인만 내용 수정과 삭제를 할 수 있도록 허용합니다.
+-- 기존 댓글과 알림 데이터는 유지합니다.
+-- 댓글은 등록 후 한 시간 이내에만 수정하거나 삭제할 수 있습니다.
+-- 댓글 내용만 수정할 수 있고 작성자·일정·부모 댓글 등은 변경할 수 없습니다.
+-- 작성 시간을 임의로 지정하지 못하게 댓글 생성 시 입력 열을 제한합니다.
+revoke insert on public.schedule_comments from authenticated;
+grant insert (schedule_id, author_id, body, parent_id) on public.schedule_comments to authenticated;
+grant update (body) on public.schedule_comments to authenticated;
+grant delete on public.schedule_comments to authenticated;
+
+-- 승인된 팀원인 작성자만 등록 후 한 시간 안에 댓글을 수정할 수 있습니다.
+drop policy if exists comments_update_own on public.schedule_comments;
+create policy comments_update_own on public.schedule_comments for update to authenticated
+  using (author_id = auth.uid() and created_at > now() - interval '1 hour' and exists (
+    select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)
+  ))
+  with check (author_id = auth.uid() and created_at > now() - interval '1 hour' and exists (
+    select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)
+  ));
+
+-- 승인된 팀원인 작성자만 등록 후 한 시간 안에 댓글을 삭제할 수 있습니다.
+-- 원댓글을 삭제하면 연결된 대댓글·이모지 반응·알림도 함께 삭제됩니다.
+drop policy if exists comments_delete_own on public.schedule_comments;
+create policy comments_delete_own on public.schedule_comments for delete to authenticated
+  using (author_id = auth.uid() and created_at > now() - interval '1 hour' and exists (
+    select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)
+  ));
+
+
+-- ---------------------------------------------------------------------
+-- 새 일정 담당자 알림
+-- ---------------------------------------------------------------------
+-- 새 일정에 담당자로 지정된 팀원에게 보내는 앱 안 알림입니다.
+-- 기존 일정에는 소급하지 않으며, 일정이 삭제되면 알림도 삭제됩니다.
+create table if not exists public.schedule_assignment_notifications (
+  id uuid primary key default gen_random_uuid(),
+  schedule_id uuid references public.schedules(id) on delete set null,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null default 'created' check (event_type in ('created', 'updated', 'deleted')),
+  schedule_title text,
+  schedule_summary text,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists schedule_assignment_notifications_recipient_idx
+  on public.schedule_assignment_notifications(recipient_id, created_at desc);
+
+-- 수신자 본인이 현재 해당 팀의 승인된 팀원일 때만 알림을 볼 수 있습니다.
+alter table public.schedule_assignment_notifications enable row level security;
+grant select on public.schedule_assignment_notifications to authenticated;
+drop policy if exists schedule_assignment_notifications_select on public.schedule_assignment_notifications;
+create policy schedule_assignment_notifications_select on public.schedule_assignment_notifications
+  for select to authenticated using (
+  recipient_id = auth.uid() and (
+    schedule_id is null or exists (
+      select 1 from public.schedules s where s.id = schedule_id and public.is_team_member(s.team_id)
+    )
+  )
+  );
+
+-- 새 일정의 담당자 중 승인된 팀원에게 알림을 만듭니다.
+-- 자신이 만든 일정에 자신이 담당자인 경우도 알립니다.
+create or replace function public.notify_schedule_assignees()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.schedule_assignment_notifications(schedule_id, recipient_id, event_type, schedule_title, schedule_summary)
+  select distinct new.id, m.user_id, 'created', new.title,
+    concat_ws(' · ', new.title, new.category,
+      new.start_date::text || case when new.end_date = new.start_date then '' else ' – ' || new.end_date::text end,
+      case when new.is_all_day then '종일' else concat_ws('–', new.start_time::text, new.end_time::text) end,
+      nullif(btrim(new.memo), ''))
+  from unnest(new.assignee_ids) as a(user_id)
+  join public.team_members m on m.team_id = new.team_id and m.user_id = a.user_id and m.status = 'approved';
+  return new;
+end $$;
+revoke all on function public.notify_schedule_assignees() from public;
+drop trigger if exists schedule_notify_new_assignees on public.schedules;
+create trigger schedule_notify_new_assignees after insert on public.schedules
+  for each row execute function public.notify_schedule_assignees();
+
+-- 일정 내용이나 담당자가 바뀌면 수정 후 현재 담당자에게 새 알림을 보냅니다.
+create or replace function public.notify_schedule_assignees_updated()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  changes text[] := '{}';
+begin
+  if old.title is distinct from new.title then
+    changes := array_append(changes, '제목' || ': ' || (coalesce(nullif(old.title::text, ''), '없음')) || ' → ' || (coalesce(nullif(new.title::text, ''), '없음')));
+  end if;
+  if old.status is distinct from new.status then
+    changes := array_append(changes, '상태' || ': ' || (case old.status when 'todo' then '할 일' when 'in_progress' then '진행 중' when 'done' then '완료' else coalesce(old.status::text, '없음') end) || ' → ' || (case new.status when 'todo' then '할 일' when 'in_progress' then '진행 중' when 'done' then '완료' else coalesce(new.status::text, '없음') end));
+  end if;
+  if old.category is distinct from new.category then
+    changes := array_append(changes, '일정 종류' || ': ' || (coalesce((select l.name from public.labels l where l.team_id = old.team_id and l.id = old.category), old.category::text, '없음')) || ' → ' || (coalesce((select l.name from public.labels l where l.team_id = new.team_id and l.id = new.category), new.category::text, '없음')));
+  end if;
+  if old.start_date is distinct from new.start_date then
+    changes := array_append(changes, '시작일' || ': ' || (coalesce(nullif(old.start_date::text, ''), '없음')) || ' → ' || (coalesce(nullif(new.start_date::text, ''), '없음')));
+  end if;
+  if old.end_date is distinct from new.end_date then
+    changes := array_append(changes, '종료일' || ': ' || (coalesce(nullif(old.end_date::text, ''), '없음')) || ' → ' || (coalesce(nullif(new.end_date::text, ''), '없음')));
+  end if;
+  if old.start_time is distinct from new.start_time then
+    changes := array_append(changes, '시작 시간' || ': ' || (coalesce(to_char(old.start_time, 'HH24:MI'), '없음')) || ' → ' || (coalesce(to_char(new.start_time, 'HH24:MI'), '없음')));
+  end if;
+  if old.end_time is distinct from new.end_time then
+    changes := array_append(changes, '종료 시간' || ': ' || (coalesce(to_char(old.end_time, 'HH24:MI'), '없음')) || ' → ' || (coalesce(to_char(new.end_time, 'HH24:MI'), '없음')));
+  end if;
+  if old.is_all_day is distinct from new.is_all_day then
+    changes := array_append(changes, '종일' || ': ' || (case when old.is_all_day then '종일' else '종일 아님' end) || ' → ' || (case when new.is_all_day then '종일' else '종일 아님' end));
+  end if;
+  if old.assignee_ids is distinct from new.assignee_ids then
+    changes := array_append(changes, '담당자' || ': ' || (coalesce((select string_agg(coalesce(m.display_name, '(알 수 없는 팀원)'), ', ' order by a.ord) from unnest(old.assignee_ids) with ordinality as a(user_id, ord) left join public.team_members m on m.team_id = old.team_id and m.user_id = a.user_id), '없음')) || ' → ' || (coalesce((select string_agg(coalesce(m.display_name, '(알 수 없는 팀원)'), ', ' order by a.ord) from unnest(new.assignee_ids) with ordinality as a(user_id, ord) left join public.team_members m on m.team_id = new.team_id and m.user_id = a.user_id), '없음')));
+  end if;
+  if old.memo is distinct from new.memo then
+    changes := array_append(changes, '메모' || ': ' || (coalesce(nullif(old.memo::text, ''), '없음')) || ' → ' || (coalesce(nullif(new.memo::text, ''), '없음')));
+  end if;
+  if cardinality(changes) = 0 then
+    return new;
+  end if;
+  insert into public.schedule_assignment_notifications(schedule_id, recipient_id, event_type, schedule_title, schedule_summary)
+  select distinct new.id, m.user_id, 'updated', new.title, array_to_string(changes, E'\n')
+  from (select unnest(old.assignee_ids) as user_id union select unnest(new.assignee_ids) as user_id) a
+  join public.team_members m on m.team_id = new.team_id and m.user_id = a.user_id and m.status = 'approved';
+  return new;
+end $$;
+revoke all on function public.notify_schedule_assignees_updated() from public;
+drop trigger if exists schedule_notify_updated_assignees on public.schedules;
+create trigger schedule_notify_updated_assignees after update on public.schedules
+  for each row execute function public.notify_schedule_assignees_updated();
+
+-- 삭제 전 기존 알림에 일정 스냅샷을 저장하고 담당자에게 삭제 알림도 보냅니다.
+create or replace function public.notify_schedule_assignees_deleted()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update public.schedule_assignment_notifications n
+  set schedule_title = coalesce(n.schedule_title, old.title),
+      schedule_summary = coalesce(n.schedule_summary, concat_ws(' · ',
+        old.title,
+        old.category,
+        old.start_date::text || case when old.end_date = old.start_date then '' else ' – ' || old.end_date::text end,
+        case when old.is_all_day then '종일' else concat_ws('–', old.start_time::text, old.end_time::text) end,
+        nullif(btrim(old.memo), '')
+      ))
+  where n.schedule_id = old.id;
+
+  insert into public.schedule_assignment_notifications(schedule_id, recipient_id, event_type, schedule_title, schedule_summary)
+  select null, m.user_id, 'deleted', old.title,
+    concat_ws(' · ',
+      old.title,
+      old.category,
+      old.start_date::text || case when old.end_date = old.start_date then '' else ' – ' || old.end_date::text end,
+      case when old.is_all_day then '종일' else concat_ws('–', old.start_time::text, old.end_time::text) end,
+      nullif(btrim(old.memo), '')
+    )
+  from unnest(old.assignee_ids) as a(user_id)
+  join public.team_members m on m.team_id = old.team_id and m.user_id = a.user_id and m.status = 'approved';
+  return old;
+end $$;
+revoke all on function public.notify_schedule_assignees_deleted() from public;
+drop trigger if exists schedule_notify_deleted_assignees on public.schedules;
+create trigger schedule_notify_deleted_assignees before delete on public.schedules
+  for each row execute function public.notify_schedule_assignees_deleted();
+
+-- 현재 팀의 수신자 본인만 해당 알림을 읽음 처리할 수 있습니다.
+create or replace function public.read_schedule_assignment_notification(notification_id uuid)
+returns void language sql security definer set search_path = public, pg_temp as $$
+  update public.schedule_assignment_notifications n set read_at = coalesce(n.read_at, now())
+  where n.id = notification_id and n.recipient_id = auth.uid()
+    and (n.schedule_id is null or exists (select 1 from public.schedules s where s.id = n.schedule_id and public.is_team_member(s.team_id)));
+$$;
+revoke all on function public.read_schedule_assignment_notification(uuid) from public, anon;
+grant execute on function public.read_schedule_assignment_notification(uuid) to authenticated;
+
+-- 사용자가 자기 일정 알림을 직접 삭제합니다.
+create or replace function public.delete_schedule_assignment_notification(notification_id uuid)
+returns void language sql security definer set search_path = public, pg_temp as $$
+  delete from public.schedule_assignment_notifications n
+  where n.id = notification_id and n.recipient_id = auth.uid()
+    and (n.schedule_id is null or exists (
+      select 1 from public.schedules s
+      where s.id = n.schedule_id and public.is_team_member(s.team_id)
+    ));
+$$;
+revoke all on function public.delete_schedule_assignment_notification(uuid) from public, anon;
+grant execute on function public.delete_schedule_assignment_notification(uuid) to authenticated;
+
+-- 확인한 댓글·일정 알림을 현재 사용자 것만 모두 삭제합니다.
+create or replace function public.delete_read_notifications()
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from public.comment_notifications
+  where recipient_id = auth.uid() and read_at is not null;
+  delete from public.schedule_assignment_notifications
+  where recipient_id = auth.uid() and read_at is not null;
+end $$;
+revoke all on function public.delete_read_notifications() from public, anon;
+grant execute on function public.delete_read_notifications() to authenticated;
+
+-- 알림 배지와 목록이 변경 즉시 갱신되도록 Realtime publication에 포함합니다.
+do $publication$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'comment_notifications') then
+      alter publication supabase_realtime add table public.comment_notifications;
+    end if;
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'schedule_assignment_notifications') then
+      alter publication supabase_realtime add table public.schedule_assignment_notifications;
+    end if;
+  end if;
+end
+$publication$;
+
+
+-- ---------------------------------------------------------------------
 -- 8. API 캐시 새로고침
 --    함수를 새로 만들거나 바꾼 뒤 앱이 바로 인식하게 한다.
 --    (안 하면 "Could not find the function ... in the schema cache" 오류가 잠시 날 수 있다)
 -- ---------------------------------------------------------------------
 notify pgrst, 'reload schema';
+-- ---------------------------------------------------------------------
+-- 9. 선택형 TOTP 인증과 데이터 접근 제한
+--    인증기 등록은 사용자가 내 정보에서 선택한다. 등록된 인증기가 없는 계정은
+--    비밀번호 로그인으로 사용하고, 인증기가 등록된 계정은 현재 세션이 AAL2인
+--    경우에 일정 데이터에 접근한다. 이 구간은 재실행할 수 있다.
+-- ---------------------------------------------------------------------
+begin;
+
+-- 현재 사용자의 검증된 TOTP 등록 여부와 JWT의 인증 수준을 확인한다.
+-- auth.mfa_factors를 조회하므로 함수 소유자 권한으로 실행한다.
+create or replace function public.totp_session_allowed()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt()->>'aal' = 'aal2', false)
+    or not exists (
+      select 1 from auth.mfa_factors f
+      where f.user_id = auth.uid() and f.status = 'verified' and f.factor_type = 'totp'
+    );
+$$;
+revoke all on function public.totp_session_allowed() from public;
+grant execute on function public.totp_session_allowed() to authenticated;
+
+-- REST RPC에는 소유자 권한 함수도 있으므로 요청 시작 시 검사합니다.
+create or replace function public.check_calendar_totp()
+returns void language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if current_user = 'authenticated' then
+    if not public.totp_session_allowed() then
+      raise insufficient_privilege using message = 'Authenticator verification required';
+    end if;
+  end if;
+end;
+$$;
+grant execute on function public.check_calendar_totp() to authenticated, anon, service_role;
+
+-- 기존 PostgREST 사전 요청 훅이 있으면 덮어쓰지 않고 중단한다. 이 경우 기존
+-- 훅과 검사를 통합해야 한다. 주요 앱 테이블에는 별도의 제한적 RLS 정책을
+-- 적용해 PostgREST 외 경로에서도 인증 수준을 확인한다.
+do $$
+declare
+  rel text;
+begin
+  if exists (
+    select 1 from pg_db_role_setting settings, unnest(settings.setconfig) as opt(setting)
+    where settings.setrole = 'authenticator'::regrole
+      and settings.setdatabase in (0, (select oid from pg_database where datname = current_database()))
+      and split_part(setting, '=', 1) = 'pgrst.db_pre_request'
+      and split_part(setting, '=', 2) not in ('', 'public.check_calendar_totp')
+  ) then
+    raise exception '기존 PostgREST 요청 훅에 check_calendar_totp 검사를 통합해 주세요.';
+  end if;
+  foreach rel in array array['teams','team_members','schedules','labels','app_admins','team_codes','join_attempts',
+    'schedule_comments','comment_reactions','comment_notifications','schedule_assignment_notifications']
+  loop
+    execute format('drop policy if exists calendar_totp on public.%I', rel);
+    execute format('create policy calendar_totp on public.%I as restrictive for all to authenticated
+      using ((select public.totp_session_allowed())) with check ((select public.totp_session_allowed()))', rel);
+  end loop;
+end;
+$$;
+-- 아바타 버킷에 대한 인증된 사용자의 접근에도 같은 검사를 적용한다.
+drop policy if exists calendar_avatar_totp on storage.objects;
+create policy calendar_avatar_totp on storage.objects as restrictive for all to authenticated
+  using (bucket_id <> 'avatar-images' or (select public.totp_session_allowed()))
+  with check (bucket_id <> 'avatar-images' or (select public.totp_session_allowed()));
+-- REST 요청마다 검사 함수를 실행하도록 PostgREST 설정을 연결한다.
+alter role authenticator set pgrst.db_pre_request = 'public.check_calendar_totp';
+notify pgrst, 'reload config';
+notify pgrst, 'reload schema';
+commit;
+-- ---------------------------------------------------------------------
+-- 10. 운영자·팀장·관리자의 계정 초기화
+--    비밀번호를 지정한 임시 비밀번호로 바꾸고 TOTP 인증기와 세션을 삭제한다.
+--    운영자는 이메일로 대상을 지정하고, 팀장과 관리자는 같은 팀의 승인된
+--    팀원을 대상으로 지정한다. 자신의 계정은 이 기능으로 초기화할 수 없다.
+--    초기화 함수 호출 내의 변경은 하나의 트랜잭션으로 처리된다.
+--
+--    아래 reset_member_password는 초기 정의다. 다음 구간에서 같은 함수를
+--    다시 정의해 초기화 후 비밀번호 변경 의무 기록을 추가한다. 따라서 전체
+--    파일 실행 후 최종 동작은 11번 구간의 정의를 기준으로 한다.
+-- ---------------------------------------------------------------------
+create or replace function public.reset_member_password(member_user_id uuid, new_password text)
+returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.totp_session_allowed() then raise exception 'Authenticator verification required'; end if;
+  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
+  if member_user_id = auth.uid() then raise exception 'cannot reset own account'; end if;
+  if not public.is_app_admin() and not exists (
+    select 1 from public.team_members m
+    where m.user_id = member_user_id and m.status = 'approved'
+      and public.is_team_admin(m.team_id)
+  ) then raise exception 'not allowed'; end if;
+  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
+    where id = member_user_id;
+  if not found then raise exception 'no such user'; end if;
+  delete from auth.mfa_factors where user_id = member_user_id and factor_type = 'totp';
+  delete from auth.sessions where user_id = member_user_id;
+end $$;
+revoke all on function public.reset_member_password(uuid, text) from public, anon;
+grant execute on function public.reset_member_password(uuid, text) to authenticated;
+
+-- 운영자 화면에서 이메일로 계정을 찾아 공통 초기화 함수를 호출한다.
+-- 서버에서도 운영자 권한과 TOTP 인증 상태를 확인한다.
+create or replace function public.operator_reset_password(target_email text, new_password text)
+returns void language plpgsql security definer set search_path = public, auth as $$
+declare target_id uuid;
+begin
+  if auth.uid() is null or not public.is_app_admin() or not public.totp_session_allowed() then
+    raise exception 'not allowed';
+  end if;
+  select id into target_id from auth.users where lower(email) = lower(btrim(target_email));
+  if target_id is null then raise exception 'no such user'; end if;
+  perform public.reset_member_password(target_id, new_password);
+end $$;
+revoke all on function public.operator_reset_password(text, text) from public, anon;
+grant execute on function public.operator_reset_password(text, text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------
+-- 11. 임시 비밀번호 로그인 후 변경 강제
+--    초기화된 계정의 변경 필요 상태를 서버에 보관한다. 로그인한 사용자가
+--    새 비밀번호를 설정하기 전에는 앱 데이터 접근을 제한한다. 변경 상태 조회와
+--    새 비밀번호 저장 요청은 허용한다. 9번 TOTP 함수가 먼저 만들어져야 한다.
+-- ---------------------------------------------------------------------
+begin;
+-- 변경이 필요한 사용자만 한 행씩 보관한다. 앱 사용자는 테이블을 직접 읽거나
+-- 수정하지 않고 아래의 제한된 함수를 통해 자신의 상태를 확인한다.
+create table if not exists public.required_password_changes (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table public.required_password_changes enable row level security;
+revoke all on public.required_password_changes from public, anon, authenticated;
+
+-- 현재 로그인한 사용자에게 비밀번호 변경이 필요한지 반환한다.
+create or replace function public.password_change_required()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.required_password_changes where user_id = auth.uid());
+$$;
+revoke all on function public.password_change_required() from public, anon;
+grant execute on function public.password_change_required() to authenticated;
+
+-- 본인이 새 비밀번호를 설정한다. 기존 임시 비밀번호와 같은 값은 허용하지 않으며
+-- 비밀번호 저장과 변경 필요 기록 삭제를 같은 함수 호출에서 처리한다.
+create or replace function public.change_required_password(new_password text)
+returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if auth.uid() is null or not public.totp_session_allowed() then raise exception 'not allowed'; end if;
+  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
+  if not exists (select 1 from public.required_password_changes where user_id = auth.uid()) then raise exception 'password change not required'; end if;
+  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
+    where id = auth.uid() and encrypted_password <> crypt(new_password, encrypted_password);
+  if not found then raise exception 'password must be different'; end if;
+  delete from public.required_password_changes where user_id = auth.uid();
+end $$;
+revoke all on function public.change_required_password(text) from public, anon;
+grant execute on function public.change_required_password(text) to authenticated;
+
+-- 9번의 사전 요청 함수를 확장한다. 변경이 필요한 계정에는 상태 조회와
+-- 비밀번호 변경 RPC만 허용하고 나머지 PostgREST 요청을 차단한다.
+create or replace function public.check_calendar_totp()
+returns void language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if current_user = 'authenticated' then
+    if not public.totp_session_allowed() then
+      raise insufficient_privilege using message = 'Authenticator verification required';
+    end if;
+    if public.password_change_required()
+       and coalesce(current_setting('request.path', true), '') not in
+         ('/rpc/password_change_required', '/rpc/change_required_password') then
+      raise insufficient_privilege using message = 'Password change required';
+    end if;
+  end if;
+end $$;
+
+-- 최종 초기화 함수. 대상의 비밀번호를 바꾸고 변경 필요 기록을 남긴 다음,
+-- 등록된 TOTP 인증기와 기존 세션을 삭제한다. 함수 실행 중 오류가 발생하면
+-- 해당 함수 호출의 변경이 함께 롤백된다.
+create or replace function public.reset_member_password(member_user_id uuid, new_password text)
+returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.totp_session_allowed() or public.password_change_required() then raise exception 'not allowed'; end if;
+  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
+  if member_user_id = auth.uid() then raise exception 'cannot reset own account'; end if;
+  if not public.is_app_admin() and not exists (
+    select 1 from public.team_members m
+    where m.user_id = member_user_id and m.status = 'approved' and public.is_team_admin(m.team_id)
+  ) then raise exception 'not allowed'; end if;
+  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
+    where id = member_user_id;
+  if not found then raise exception 'no such user'; end if;
+  insert into public.required_password_changes(user_id) values (member_user_id) on conflict do nothing;
+  delete from auth.mfa_factors where user_id = member_user_id and factor_type = 'totp';
+  delete from auth.sessions where user_id = member_user_id;
+end $$;
+
+-- 주요 앱 테이블에 제한적 RLS 정책을 추가한다. PostgREST 사전 요청 검사는
+-- REST 요청에 적용되며, 이 정책은 테이블의 다른 접근 경로에도 적용된다.
+do $$
+declare rel text;
+begin
+  foreach rel in array array['teams','team_members','schedules','labels','app_admins','team_codes','join_attempts',
+    'schedule_comments','comment_reactions','comment_notifications','schedule_assignment_notifications']
+  loop
+    execute format('drop policy if exists require_changed_password on public.%I', rel);
+    execute format('create policy require_changed_password on public.%I as restrictive for all to authenticated using (not (select public.password_change_required())) with check (not (select public.password_change_required()))', rel);
+  end loop;
+end $$;
+-- 아바타 버킷도 비밀번호 변경이 필요한 동안 접근을 제한한다.
+drop policy if exists require_changed_password on storage.objects;
+create policy require_changed_password on storage.objects as restrictive for all to authenticated
+  using (bucket_id <> 'avatar-images' or not (select public.password_change_required()))
+  with check (bucket_id <> 'avatar-images' or not (select public.password_change_required()));
+-- 변경한 함수가 API 스키마 캐시에 반영되도록 알린다.
+notify pgrst, 'reload schema';
+commit;

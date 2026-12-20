@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Pending } from '../lib/store'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface Props {
   pending: Pending[]
@@ -33,6 +34,11 @@ const copyText = async (t: string) => navigator.clipboard.writeText(t)
 /** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만). Supabase 모드 전용 */
 export function InviteModal({ pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
+  const [membersVersion, setMembersVersion] = useState(0)
+  const membersChanged = () => {
+    setMembersVersion((version) => version + 1)
+    onChanged()
+  }
   const link = window.location.origin
 
   return (
@@ -86,9 +92,9 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
 
         {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
         {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
-        {owner && <ManageRoles onChanged={onChanged} refresh={pending.length} />}
-        {owner && <LeftMembers onChanged={onChanged} refresh={pending.length} />}
-        {owner && <ResetPasswords refresh={pending.length} />}
+        {owner && <ManageRoles onChanged={membersChanged} refresh={pending.length} />}
+        {owner && <LeftMembers onChanged={membersChanged} refresh={pending.length + membersVersion} />}
+        {canApprove && <ResetPasswords refresh={pending.length + membersVersion} />}
       </div>
     </div>
   )
@@ -351,11 +357,11 @@ function TeamCode({ refresh }: { refresh: number }) {
   const [code, setCode] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [msg, setMsg] = useState('')
+  const [confirmRegen, setConfirmRegen] = useState(false)
   useEffect(() => {
     supabase!.rpc('my_team_code').then(({ data }) => setCode((data as string | null) ?? null))
   }, [refresh]) // 누군가 가입 신청하면 코드가 바뀌므로 신청 목록이 달라질 때 다시 불러온다
   const regen = async () => {
-    if (!confirm('가입 코드를 새로 만들까요?\n\n예전 코드는 바로 쓸 수 없게 돼요. 이미 가입한 팀원에게는 영향이 없어요.')) return
     setMsg('')
     const { data, error } = await supabase!.rpc('regenerate_team_code')
     if (error) return setMsg(error.message)
@@ -377,11 +383,20 @@ function TeamCode({ refresh }: { refresh: number }) {
         >
           {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? '복사됨' : '복사'}
         </button>
-        <button onClick={regen} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
+        <button onClick={() => setConfirmRegen(true)} aria-label="가입 코드 새로 만들기" title="가입 코드 새로 만들기" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-neutral-700">
           <RefreshCw size={14} />
         </button>
       </div>
       {msg && <p className="mt-1 text-xs text-rose-500">{msg}</p>}
+      {confirmRegen && <ConfirmDialog
+        title="가입 코드를 새로 만들까요?"
+        description="기존 코드는 바로 사용할 수 없게 됩니다."
+        detail="이미 가입한 팀원에게는 영향이 없어요."
+        confirmLabel="새 코드 만들기"
+        icon={<RefreshCw size={19} />}
+        onCancel={() => setConfirmRegen(false)}
+        onConfirm={() => { setConfirmRegen(false); void regen() }}
+      />}
     </div>
   )
 }
@@ -400,7 +415,6 @@ function ResetPasswords({ refresh }: { refresh: number }) {
     sb.from('team_members')
       .select('user_id,display_name')
       .eq('status', 'approved')
-      .neq('role', 'owner')
       .order('display_name')
       .then(({ data }) => setMembers((data ?? []) as Member[]))
   }, [refresh])
@@ -439,7 +453,7 @@ function ResetPasswords({ refresh }: { refresh: number }) {
       ) : target ? (
         <div className="space-y-2 rounded-xl border border-line p-3 dark:border-neutral-600">
           <p className="text-xs text-slate-500">
-            <b>{target.display_name}</b>님의 비밀번호를 아래 임시 비밀번호로 바꿔요.
+            <b>{target.display_name}</b>님의 비밀번호를 임시 비밀번호로 바꾸고 인증기와 로그인 세션을 초기화해요. 본인 확인 후 진행해 주세요.
           </p>
           <div className="flex gap-2">
             <input value={pw} onChange={(e) => setPw(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm font-mono outline-none focus:border-brand-400 dark:border-neutral-600" />

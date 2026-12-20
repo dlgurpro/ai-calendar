@@ -2,7 +2,8 @@ import { isBar, type Schedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { StatusChip } from './common'
 import { useScheduleTip, type TipBind } from './ScheduleTip'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { DOW, dayNum, diffDays, hhmm, monthGrid, monthOf } from '../lib/dates'
 
 interface Props {
@@ -20,7 +21,69 @@ interface Props {
  * dateH/laneH/dotH/pad는 일정이 몇 줄 들어가는지 계산하는 데 쓰는 px 치수입니다.
  */
 /** 이보다 낮은 창에서는 주 높이를 더 줄이지 않고 달력 영역만 스크롤됩니다 */
-const MIN_ROW = 36
+const MIN_ROW = 48
+
+function MoreSchedules({ items, date, onOpen, textClass }: { items: Schedule[]; date: string; onOpen: (s: Schedule) => void; textClass: string }) {
+  const { labelOf } = useLabels()
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
+  const [popupHeight, setPopupHeight] = useState(0)
+  const cancelClose = () => { if (closeTimer.current) clearTimeout(closeTimer.current) }
+  const closeSoon = () => { cancelClose(); closeTimer.current = setTimeout(() => setPosition(null), 180) }
+  const show = (point?: { x: number; y: number }) => {
+    cancelClose()
+    const r = button.current?.getBoundingClientRect()
+    if (!r) return
+    setPosition(point ?? { x: r.right, y: r.bottom })
+  }
+  useLayoutEffect(() => { if (position) setPopupHeight(popup.current?.offsetHeight ?? 0) }, [position, items.length])
+  useEffect(() => {
+    if (!position) return
+    const outside = (e: PointerEvent) => {
+      if (!button.current?.contains(e.target as Node) && !popup.current?.contains(e.target as Node)) setPosition(null)
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setPosition(null) }
+    const close = (e: Event) => { if (!popup.current?.contains(e.target as Node)) setPosition(null) }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', key)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', key)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [position])
+  useEffect(() => () => cancelClose(), [])
+  return (
+    <>
+      <button ref={button} type="button" aria-label={`${date} 숨겨진 일정 ${items.length}개 보기`} aria-expanded={!!position}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') show({ x: e.clientX, y: e.clientY }) }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') closeSoon() }}
+        onPointerMove={(e) => { if (e.pointerType === 'mouse') setPosition({ x: e.clientX, y: e.clientY }) }}
+        onClick={(e) => { e.stopPropagation(); if (position) setPosition(null); else show() }}
+        className={`pointer-events-auto mt-0.5 self-end rounded-full bg-slate-100 px-1.5 ${textClass} font-semibold text-slate-500 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-neutral-700 dark:text-neutral-300`}>
+        +{items.length}
+      </button>
+      {position && createPortal(
+        <div ref={popup} onMouseEnter={cancelClose} onMouseLeave={closeSoon}
+          className="fixed z-[100] w-[280px] max-w-[calc(100vw-16px)] rounded-xl bg-slate-800 px-3 py-2.5 text-xs leading-relaxed text-white shadow-xl ring-1 ring-black/10 dark:bg-neutral-700 dark:ring-white/10"
+          style={{ left: position.x + 14 + 280 > window.innerWidth ? Math.max(8, position.x - 14 - 280) : position.x + 14, top: Math.max(8, Math.min(position.y + 18, window.innerHeight - popupHeight - 8)) }}>
+          <div className="px-2 py-1 text-xs font-semibold text-neutral-300">{date} · 숨겨진 일정 {items.length}개</div>
+          <div className="max-h-[min(60vh,320px)] overflow-y-auto">
+            {items.map((s) => <button key={s.id} type="button" onClick={() => { setPosition(null); onOpen(s) }}
+              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-700 focus-visible:bg-neutral-700">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${labelOf(s.category).style.dot}`} />
+              <span className="min-w-0 flex-1 break-words">{s.title}</span>
+              {s.start_time && <span className="shrink-0 text-xs text-neutral-300">{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
+            </button>)}
+          </div>
+        </div>, document.body)}
+    </>
+  )
+}
 
 function density(rowH: number) {
   if (rowH === 0 || rowH >= 120)
@@ -113,16 +176,19 @@ function WeekRow({
     for (let c = b.col; c <= b.end; c++) laneEnds[lane].push(c)
     lanes.push({ ...b, lane })
   }
-  const laneCount = laneEnds.length
   const z = density(rowH)
+  // 막대가 넘쳐도 각 날짜의 +N 버튼을 위한 한 줄을 남긴다.
+  const laneLimit = rowH ? Math.max(0, Math.floor((rowH - z.dateH - z.dotH - z.pad) / z.laneH)) : laneEnds.length
+  const visibleLanes = lanes.filter((bar) => bar.lane < laneLimit)
+  const laneCount = Math.min(laneEnds.length, laneLimit)
   // 열마다 실제로 막대가 차지하는 줄 수 (막대가 없는 열은 위쪽부터 점 일정을 채울 수 있음)
-  const usedLanes = week.map((_, c) => lanes.reduce((m, b) => (b.col <= c && c <= b.end ? Math.max(m, b.lane + 1) : m), 0))
+  const usedLanes = week.map((_, c) => visibleLanes.reduce((m, b) => (b.col <= c && c <= b.end ? Math.max(m, b.lane + 1) : m), 0))
 
   return (
     <div
       ref={rowRef}
       className="relative grid min-h-0 grid-cols-7 overflow-hidden border-b border-line dark:border-neutral-700"
-      style={{ gridTemplateRows: `auto repeat(${laneCount}, ${z.laneH}px) 1fr` }}
+      style={{ gridTemplateRows: `auto ${laneCount ? `repeat(${laneCount}, ${z.laneH}px) ` : ''}1fr` }}
     >
       {/* 날짜 칸 배경 */}
       {week.map((d, i) => {
@@ -176,7 +242,7 @@ function WeekRow({
       })}
 
       {/* 연속/종일 막대 */}
-      {lanes.map(({ s, col, end, cutL, cutR, lane }) => (
+      {visibleLanes.map(({ s, col, end, cutL, cutR, lane }) => (
         <div
           key={s.id + first}
           className="z-10 flex items-center py-px"
@@ -209,9 +275,11 @@ function WeekRow({
         const dots = items
           .filter((s) => !isBar(s) && s.start_date === d)
           .sort((a, b) => (a.start_time ?? '99').localeCompare(b.start_time ?? '99'))
+        const hiddenBars = lanes.filter((bar) => bar.lane >= laneLimit && bar.col <= i && bar.end >= i).map((bar) => bar.s)
         // 이 열에서 날짜·막대를 뺀 공간에 점 일정이 몇 줄 들어가는지 (넘치면 마지막 한 줄을 +N 알약에 씀)
         const fit = Math.max(0, Math.floor((rowH - z.dateH - usedLanes[i] * z.laneH - z.pad) / z.dotH))
-        const shown = dots.length <= fit ? dots.length : Math.max(0, fit - 1)
+        const shown = dots.length + (hiddenBars.length ? 1 : 0) <= fit ? dots.length : Math.max(0, fit - 1)
+        const hidden = [...hiddenBars, ...dots.slice(shown)]
         return (
           <div
             key={d}
@@ -237,10 +305,8 @@ function WeekRow({
                 {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               </button>
             ))}
-            {dots.length > shown && (
-              <span className={`mt-0.5 self-end rounded-full bg-slate-100 px-1.5 ${z.sub} font-semibold text-slate-500 dark:bg-neutral-700 dark:text-neutral-300`}>
-                +{dots.length - shown}
-              </span>
+            {hidden.length > 0 && (
+              <MoreSchedules items={hidden} date={d} onOpen={onOpen} textClass={z.sub} />
             )}
           </div>
         )

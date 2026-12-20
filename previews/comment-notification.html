@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>댓글 알림 미리보기</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#263342;font:14px system-ui,-apple-system,sans-serif}.bar{height:64px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;padding:0 28px;gap:18px}.brand{font-weight:750;color:#16a66c;font-size:18px}.title{color:#6b7280}.right{margin-left:auto;position:relative}button{font:inherit;cursor:pointer}.bell{position:relative;border:0;background:transparent;padding:9px;font-size:21px}.badge{position:absolute;right:0;top:0;color:white;background:#f43f5e;border-radius:99px;font-size:11px;padding:1px 5px}.panel{position:absolute;right:0;top:46px;width:min(320px,calc(100vw - 16px));background:white;border:1px solid #e2e8f0;border-radius:12px;padding:8px;box-shadow:0 16px 30px #0002;z-index:2}.panel h2{font-size:14px;margin:4px 8px 8px}.item{width:100%;border:0;border-radius:8px;padding:10px;text-align:left;background:#ecfdf5;color:#263342;display:block}.item+.item{margin-top:3px}.item.read{background:white}.item strong{display:block;font-size:13px}.item span{display:block;font-size:12px;color:#64748b;margin-top:4px;line-height:1.45}.note{max-width:620px;margin:70px auto;padding:24px;color:#64748b;line-height:1.8}.note h1{font-size:22px;color:#1e293b}.hidden{display:none}
+</style>
+</head>
+<body>
+<header class="bar"><span class="brand">팀 달력</span><span class="title">2027년 1월</span><div class="right"><button class="bell" id="bell" aria-label="댓글 알림" aria-expanded="true">🔔<span class="badge" id="badge">2</span></button><section class="panel" id="panel"><h2>댓글 알림</h2><button class="item" type="button"><strong>팀 회의 · 댓글이 달렸습니다</strong><span>홍길동: 회의 자료를 미리 확인해 주세요.</span></button><button class="item" type="button"><strong>자료 제출 · 댓글이 달렸습니다</strong><span>김하나: 초안을 올려두었습니다.</span></button></section></div></header>
+<main class="note"><h1>댓글 알림 미리보기</h1><p>상단 종 아이콘을 누르면 알림 목록이 열립니다. 알림에는 일정 제목, 댓글 작성자와 내용이 표시됩니다.</p><p>이 화면은 가상의 데이터로 만든 미리보기입니다. 알림을 누르면 읽음 표시만 바뀌며, 실제 일정이나 데이터베이스에는 연결되지 않습니다.</p></main>
+<script>const bell=document.querySelector('#bell'),panel=document.querySelector('#panel'),badge=document.querySelector('#badge');bell.onclick=()=>{panel.classList.toggle('hidden');bell.setAttribute('aria-expanded',String(!panel.classList.contains('hidden')))};document.querySelectorAll('.item').forEach(x=>x.onclick=()=>{x.classList.add('read');const n=document.querySelectorAll('.item:not(.read)').length;badge.textContent=n;badge.hidden=!n})</script>
+</body></html>

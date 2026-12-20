@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { COLORS, FALLBACK_LABEL_ID, KIND_LABEL, type ColorKey, type Label, type LabelKind } from '../lib/types'
 import { useLabels } from '../lib/labels'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface Props {
   onClose: () => void
@@ -26,6 +27,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
   const [name, setName] = useState('')
   const [color, setColor] = useState<ColorKey>('blue')
   const [kind, setKind] = useState<LabelKind>('normal')
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; count: number } | null>(null)
 
   const add = () => {
     if (!name.trim()) return
@@ -78,10 +80,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
                 </select>
                 {l.id !== FALLBACK_LABEL_ID && (
                   <button
-                    onClick={() => {
-                      const n = counts[l.id] ?? 0
-                      if (confirm(n > 0 ? `'${l.name}' 종류를 삭제할까요?\n이 종류의 일정 ${n}개는 '기타'로 옮겨집니다.` : `'${l.name}' 종류를 삭제할까요?`)) onDelete(l.id)
-                    }}
+                    onClick={() => setDeleteTarget({ id: l.id, name: l.name, count: counts[l.id] ?? 0 })}
                     aria-label={`${l.name} 삭제`}
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-500/10"
                   >
@@ -127,6 +126,14 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
           <p className="text-[11px] text-slate-400">유형: {KIND_HINT[kind]}</p>
         </div>
       </div>
+      {deleteTarget && <ConfirmDialog
+        title="업무 종류를 삭제할까요?"
+        description={deleteTarget.count > 0 ? `'${deleteTarget.name}' 종류를 삭제합니다. 연결된 일정 ${deleteTarget.count}개는 '기타'로 옮겨집니다.` : `'${deleteTarget.name}' 종류를 삭제할까요?`}
+        confirmLabel="종류 삭제"
+        tone="danger"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => { onDelete(deleteTarget.id); setDeleteTarget(null) }}
+      />}
     </div>
   )
 }

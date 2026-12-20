@@ -18,9 +18,11 @@ interface Props {
 
 /** 여러 날에 걸친 일정: 날짜 칸마다 반복하지 않고 카드 한 장을 여러 칸에 걸쳐 이어서 보여준다 */
 const isMulti = (s: Schedule) => s.end_date > s.start_date
-/** 이어진 카드 한 줄(레인) 높이 */
+/** 이어진 카드 기본 높이. 담당자가 있으면 정보 아래 아바타 줄에 맞춰 높이를 확보한다. */
 const CARD_H = 50
-const LANE_H = CARD_H + 6
+const ASSIGNED_CARD_H = 90
+const AVATAR_ROW_H = 32
+const LANE_GAP = 6
 const byTime = (a: Schedule, b: Schedule) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.category.localeCompare(b.category)
 const todayCls = 'bg-brand-500/25 ring-2 ring-inset ring-brand-500 dark:bg-brand-500/35 dark:ring-brand-400'
 /** 넓은 화면의 오늘 칸: 머리줄·막대줄·목록이 세로로 이어져 하나의 테두리로 보이게, 위치별로 테두리를 나눠 그림 */
@@ -76,8 +78,17 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
     return { ...b, lane }
   })
 
+  // 여러 날 막대는 일정 정보 아래에 아바타를 별도 배치하고, 좁은 2일 막대에서도 잘리지 않게 높이를 확보한다.
+  const laneHeights = Array.from({ length: laneEnds.length }, (_, lane) =>
+    Math.max(CARD_H, ...lanes.filter((b) => b.lane === lane).map(({ s }) => {
+      if (s.assignee_names.length === 0) return CARD_H
+      return ASSIGNED_CARD_H + Math.max(0, Math.ceil(s.assignee_names.length / 4) - 1) * AVATAR_ROW_H
+    })),
+  )
+  const laneTop = (lane: number) => laneHeights.slice(0, lane).reduce((sum, height) => sum + height + LANE_GAP, 0)
+
   // 날짜 칸마다, 그 칸에 걸린 이어진 카드가 차지하는 줄 수
-  const used = days.map((_, c) => lanes.reduce((m, b) => (b.col <= c && c <= b.end ? Math.max(m, b.lane + 1) : m), 0))
+  const used = days.map((_, c) => lanes.reduce((bottom, b) => (b.col <= c && c <= b.end ? Math.max(bottom, laneTop(b.lane) + laneHeights[b.lane] + LANE_GAP) : bottom), 0))
 
   return (
     <>
@@ -102,7 +113,7 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
                 <section
                   key={d}
                   className={`flex flex-col gap-1.5 border-r border-line px-2 pb-24 dark:border-neutral-700 ${d === today ? todayBottom : ''}`}
-                  style={{ paddingTop: used[i] * LANE_H + 4 }}
+                  style={{ paddingTop: used[i] + 4 }}
                 >
                   {list.length === 0 && used[i] === 0 && <p className="px-1 py-2 text-xs text-slate-300 dark:text-neutral-600">일정 없음</p>}
                   {list.map((s) => (
@@ -115,30 +126,32 @@ export function WeekView({ start, today, items, onCreate, onOpen, onToggle }: Pr
               <div
                 key={s.id}
                 className="absolute px-2"
-                style={{ left: `${(col / 7) * 100}%`, width: `${((end - col + 1) / 7) * 100}%`, top: lane * LANE_H + 4, height: CARD_H }}
+                style={{ left: `${(col / 7) * 100}%`, width: `${((end - col + 1) / 7) * 100}%`, top: laneTop(lane) + 4, height: laneHeights[lane] }}
               >
-                {/* 이어진 카드: 날짜 칸 카드와 같은 모양(종류·기간 / 제목, 담당자는 오른쪽) */}
+                {/* 이어진 카드: 일정 정보 위, 담당자 아바타는 그 아래 별도 줄 */}
                 <div
                   onClick={() => onOpen(s)}
                   {...bind(s)}
-                  className="flex h-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/70 px-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/70 dark:hover:border-neutral-600"
+                  className="flex h-full cursor-pointer items-stretch gap-2.5 overflow-hidden rounded-xl border border-line bg-white/50 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 dark:border-neutral-700 dark:bg-neutral-800/50 dark:hover:border-neutral-600"
                 >
-                  <span className={`h-8 w-1 shrink-0 rounded-full ${labelOf(s.category).style.bar}`} />
-                  <div className={`min-w-0 flex-1 ${s.is_completed ? 'opacity-45' : ''}`}>
-                    <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px]">
-                      <StatusChip s={s} />
-                      <span className={`font-semibold ${labelOf(s.category).style.text}`}>{labelOf(s.category).name}</span>
-                      <span className="text-slate-400">
-                        {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
-                      </span>
+                  <span className={`w-1 shrink-0 self-stretch rounded-full ${labelOf(s.category).style.bar}`} />
+                  <div className={`flex min-w-0 flex-1 flex-col gap-2 ${s.assignee_names.length > 0 ? 'justify-start' : 'justify-center'}`}>
+                    <div className={s.is_completed ? 'opacity-45' : ''}>
+                      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px]">
+                        <StatusChip s={s} />
+                        <span className={`font-semibold ${labelOf(s.category).style.text}`}>{labelOf(s.category).name}</span>
+                        <span className="text-slate-400">
+                          {s.start_date.slice(5).replace('-', '/')}~{s.end_date.slice(5).replace('-', '/')}
+                        </span>
+                      </div>
+                      <div className="truncate text-sm font-medium">{s.title}</div>
                     </div>
-                    <div className="truncate text-sm font-medium">{s.title}</div>
+                    {s.assignee_names.length > 0 && (
+                      <div className={`flex flex-wrap justify-end gap-1 border-t border-slate-300/70 pt-2 dark:border-neutral-600 ${s.is_completed ? 'opacity-45' : ''}`}>
+                        <AssigneeChips names={s.assignee_names} />
+                      </div>
+                    )}
                   </div>
-                  {s.assignee_names.length > 0 && (
-                    <div className="flex shrink-0 gap-1">
-                      <AssigneeChips names={s.assignee_names} />
-                    </div>
-                  )}
                 </div>
               </div>
             ))}

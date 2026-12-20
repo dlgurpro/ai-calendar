@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMyName } from './lib/store'
@@ -16,6 +16,7 @@ import { MonthList } from './components/MonthList'
 import { DayList } from './components/DayList'
 import { InputBar } from './components/InputBar'
 import { ScheduleModal, type ModalTarget } from './components/ScheduleModal'
+import { CommentNotifications } from './components/CommentNotifications'
 import { LabelManager } from './components/LabelManager'
 import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
@@ -70,6 +71,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const [labelMgr, setLabelMgr] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [totpEnabled, setTotpEnabled] = useState<boolean | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
   const pending = usePending(teamId)
   /** 운영자 권한 여부(팀과 별개). 운영자 또는 팀장에게 운영자 도구 버튼을 보여준다 */
@@ -90,6 +92,19 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const today = todayStr()
   // 오늘의 브리핑: 앱을 하루 처음 열면 자동으로 뜸. 닫으면 오늘은 다시 안 뜨고, '다시 보지 않기'로 자동 표시를 끌 수 있음
   const me = useMyName(teamId)
+  const refreshTotp = useCallback(async () => {
+    if (!supabase || guest) {
+      setTotpEnabled(null)
+      return
+    }
+    try {
+      const { data, error } = await supabase.auth.mfa.listFactors()
+      setTotpEnabled(error || !data ? null : data.totp.some((factor) => factor.status === 'verified'))
+    } catch {
+      setTotpEnabled(null)
+    }
+  }, [guest])
+  useEffect(() => { void refreshTotp() }, [refreshTotp])
   /** 내가 최고 운영자인지 (운영자 목록에서 내 줄의 is_root). 운영자일 때만 확인한다 */
   const [isRoot, setIsRoot] = useState(false)
   useEffect(() => {
@@ -136,6 +151,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
   const isXl = useMedia('(min-width: 1280px)')
   const isMd = useMedia('(min-width: 768px)')
+  const isShort = useMedia('(max-height: 480px)')
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -283,7 +299,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
       <div className="flex min-h-0 flex-1">
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden" {...swipe}>
-          {!guest && <AutoStatusNote />}
+          {!guest && <AutoStatusNote showTwoFactorPrompt={!!supabase && totpEnabled === false} onSetupTwoFactor={() => setProfileOpen(true)} />}
           <div className="min-h-0 flex-1">
           {view === 'board' ? (
             <BoardView
@@ -295,14 +311,14 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
               onMove={move}
             />
           ) : view === 'month' ? (
-            isMd ? (
+            isMd && !isShort ? (
               // xl 미만에서는 입력 바가 하단에 고정되므로 그만큼 비워서 마지막 주가 가려지지 않게 함
               <div className="h-full pb-[6.5rem] xl:pb-0 [@media(max-height:480px)]:pb-0">
                 <MonthView cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onCreate={create} onOpen={open} />
               </div>
             ) : (
               <div className="flex h-full flex-col">
-                <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} collapsed={calFold} />
+                <MobileCalendar cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} collapsed={isShort || calFold} />
                 <div className="flex min-h-0 flex-1 flex-col border-t border-line dark:border-neutral-700">
                   <MonthList cursor={cursor} selected={selected} today={today} items={visible} onSelect={select} onOpen={open} onToggle={toggle} onCreate={create} onScrolled={setCalFold} />
                 </div>
@@ -320,7 +336,10 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         {isXl && (
           <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-neutral-700">
             <div className="min-h-0 flex-1 overflow-y-auto">{dayList(true)}</div>
-            {input('border-t border-line p-4 dark:border-neutral-700')}
+            <div className="flex items-center gap-2 border-t border-line p-3 dark:border-neutral-700">
+              {input('min-w-0 flex-1')}
+              {!guest && <CommentNotifications meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />}
+            </div>
             <CopyrightLine className="border-t border-line dark:border-neutral-700" />
           </aside>
         )}
@@ -343,10 +362,13 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
       {/* xl 미만: 하단 고정 입력 바 */}
       {!isXl && (
-        <div className="fixed inset-x-0 bottom-0 z-30 [@media(max-height:480px)]:hidden border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-neutral-700 dark:bg-[#1C1C1E]/95">
-          {input('mx-auto max-w-2xl')}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-neutral-700 dark:bg-[#1C1C1E]/95 [@media(max-height:480px)]:inset-x-auto [@media(max-height:480px)]:right-2 [@media(max-height:480px)]:rounded-xl [@media(max-height:480px)]:border [@media(max-height:480px)]:p-1">
+          <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
+            {input('min-w-0 flex-1 [@media(max-height:480px)]:hidden')}
+            {!guest && <CommentNotifications meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />}
+          </div>
           {/* 패널이 닫혀 있을 때 입력(마이크) 바 아래에 저작권·문의 이메일을 작게 보여준다 */}
-          <CopyrightLine className="!px-0 !pb-0 !pt-1.5" />
+          <CopyrightLine className="!px-0 !pb-0 !pt-1.5 [@media(max-height:480px)]:hidden" />
         </div>
       )}
 
@@ -360,6 +382,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           onDelete={remove}
           onManageLabels={() => setLabelMgr(true)}
           members={members}
+          meId={me.id}
           readOnly={guest}
           locked={modal.mode === 'edit' && !canManage(modal.schedule)}
         />
@@ -405,7 +428,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       {teamId && !guest && <StartReminder items={items} meId={me.id} onOpen={open} />}
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
-      {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => { setProfileOpen(false); void refreshTotp() }} />}
       {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}

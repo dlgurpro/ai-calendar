@@ -80,6 +80,7 @@ const VIEWS: [View, string][] = [
 
 export function TopBar(p: Props) {
   const searching = p.query !== ''
+  const localTeamStyle = import.meta.env.DEV ? 'rounded-md bg-red-600 px-2 py-1 !text-white' : ''
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 dark:border-neutral-700 md:px-4 [@media(max-height:480px)]:py-1.5">
       {/* 폰(좁은 화면): 팀 이름을 맨 위 한 줄로 항상 표시. 640px 이상은 아래 로고 옆에 표시 */}
@@ -90,7 +91,7 @@ export function TopBar(p: Props) {
             <button onClick={p.onAbout} aria-label="앱 정보" className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-500 text-white">
               <CalendarCheck2 size={14} />
             </button>
-            <p title={p.teamName} className="min-w-0 truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200">
+            <p title={p.teamName} className={`min-w-0 truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 ${localTeamStyle}`}>
               {p.teamName}
             </p>
           </div>
@@ -104,7 +105,7 @@ export function TopBar(p: Props) {
           <CalendarCheck2 size={18} />
         </button>
         {p.teamName && (
-          <span title={p.teamName} className="hidden max-w-[5.5rem] truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:block lg:max-w-[9rem]">
+          <span title={p.teamName} className={`hidden max-w-[5.5rem] truncate text-sm font-bold tracking-tight text-slate-700 dark:text-neutral-200 sm:block lg:max-w-[9rem] ${localTeamStyle}`}>
             {p.teamName}
           </span>
         )}

@@ -48,7 +48,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
   const Tile = ({ n, label, cls }: { n: number; label: string; cls: string }) => (
     <div className={`flex flex-col items-center rounded-2xl py-2.5 [@media(max-height:760px)]:py-1.5 ${n > 0 ? cls : 'bg-slate-50 text-slate-300 dark:bg-neutral-700/40 dark:text-neutral-500'}`}>
       <span className="text-xl font-bold leading-none tabular-nums">{n}</span>
-      <span className="mt-1 text-[11px] font-medium">{label}</span>
+      <span className="mt-1 text-[10px] font-medium sm:text-[11px]">{label}</span>
     </div>
   )
 
@@ -67,13 +67,13 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
             <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs [@media(max-height:760px)]:mt-0.5">
               <span className={`font-semibold ${label.style.text}`}>{label.name}</span>
               {meta && <span className="text-slate-400 dark:text-neutral-400">{meta}</span>}
-              <span className="ml-auto flex flex-wrap justify-end gap-1">
-                {s.assignee_names.length > 0 ? (
-                  <AssigneeChips names={s.assignee_names} />
-                ) : (
-                  <span className="rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
-                )}
-              </span>
+            </span>
+            <span className="mt-1 flex flex-wrap items-center justify-end gap-1">
+              {s.assignee_names.length > 0 ? (
+                <AssigneeChips names={s.assignee_names} />
+              ) : (
+                <span className="rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-[11px] text-amber-600 dark:border-amber-500/50 dark:text-amber-400">담당자 없음</span>
+              )}
             </span>
           </span>
         </button>
@@ -98,11 +98,12 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
 
   const sections = (x: Briefing) => (
     <>
-<div className="mt-3 [@media(max-height:760px)]:mt-2 grid grid-cols-4 gap-2">
+<div className="mt-3 [@media(max-height:760px)]:mt-2 grid grid-cols-5 gap-1.5">
           <Tile n={x.overdue.length} label="지연" cls="bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" />
           <Tile n={x.today.length} label="오늘 일정" cls="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" />
+          <Tile n={x.inProgress.length} label="진행 중" cls="bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300" />
           <Tile n={x.absent.length} label="부재" cls="bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
-<Tile n={x.soon.length} label="이번 주 마감" cls="bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" />
+          <Tile n={x.soon.length} label="이번 주 마감" cls="bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" />
 </div>
 
           {section('지연', x.overdue, (s) => row(s, `${md(s.end_date)}까지`, <DdayBadge s={s} today={today} always />), 'bg-rose-500')}
@@ -135,9 +136,9 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
         role="dialog"
         aria-label="오늘의 브리핑"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(92dvh,640px)] w-full max-w-md flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
+        className="flex h-[min(92dvh,640px)] w-full max-w-[350px] flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
       >
-        <div className="px-5 pb-1 pt-5 [@media(max-height:760px)]:pt-3">
+        <div className="px-4 pb-1 pt-5 [@media(max-height:760px)]:pt-3">
           <div className="flex items-center gap-3">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-500 text-white">
               <CalendarCheck2 size={22} />
@@ -153,7 +154,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
         </div>
 
         {/* 탭: 스크롤 영역 밖에 고정해서 어디를 보고 있어도 바로 전환할 수 있게 함 */}
-        <div role="tablist" className="mx-5 mt-3 [@media(max-height:760px)]:mt-1.5 flex rounded-full bg-slate-100 p-0.5 dark:bg-neutral-700/60">
+        <div role="tablist" className="mx-4 mt-3 [@media(max-height:760px)]:mt-1.5 flex rounded-full bg-slate-100 p-0.5 dark:bg-neutral-700/60">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -172,7 +173,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
         </div>
 
         {/* key 로 탭마다 새로 그려서 스크롤이 맨 위에서 시작하게 함 */}
-        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-1 [@media(max-height:760px)]:pb-2">
+        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1 [@media(max-height:760px)]:pb-2">
           {waiting > 0 && (
             <button
               onClick={onOpenInvite}

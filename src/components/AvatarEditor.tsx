@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { ConfirmDialog } from './ConfirmDialog'
 
 /** 동그라미 영역 지름(화면 px). 동그라미 안에 보이는 부분만 잘라 정사각형으로 줄여 올린다.
  *  올리는 크기는 최대 MAX_OUT(px)이고, 원본이 더 작으면 키우지 않는다. 화질은 깨지지 않을 만큼만 낮춰서 파일이 100KB 미만이 되게 한다 */
@@ -14,10 +15,11 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const remove = async () => {
-    if (!confirm('프로필 사진을 지울까요?')) return
+    setConfirmRemove(false)
     setBusy(true)
     setMsg('')
     const sb = supabase!
@@ -43,7 +45,7 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
             <Camera size={13} /> {current ? '사진 변경' : '사진 등록'}
           </button>
           {current && (
-            <button onClick={remove} disabled={busy} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 disabled:opacity-50 dark:hover:bg-rose-500/10">
+              <button onClick={() => setConfirmRemove(true)} disabled={busy} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 disabled:opacity-50 dark:hover:bg-rose-500/10">
               삭제
             </button>
           )}
@@ -72,6 +74,7 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
           }}
         />
       )}
+      {confirmRemove && <ConfirmDialog title="프로필 사진을 삭제할까요?" description="삭제하면 기본 프로필 이미지가 표시돼요." confirmLabel="사진 삭제" tone="danger" onCancel={() => setConfirmRemove(false)} onConfirm={() => void remove()} />}
     </div>
   )
 }

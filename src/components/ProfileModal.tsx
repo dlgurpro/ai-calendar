@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { TotpSettings } from './TotpSettings'
 import { AvatarPicker } from './AvatarEditor'
+import { ConfirmDialog } from './ConfirmDialog'
 
 const KO: Record<string, string> = {
   'name already used': '같은 이름의 팀원이 이미 있어요. 다른 이름을 써 주세요.',
@@ -87,7 +89,7 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 dark:bg-black/70" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-neutral-900 dark:ring-1 dark:ring-neutral-600"
+        className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-neutral-900 dark:ring-1 dark:ring-neutral-600"
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-bold">내 정보</h2>
@@ -127,6 +129,7 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
           직급 저장
         </button>
 
+        <TotpSettings />
         <ChangePassword />
         <SwitchTeam currentTeamId={teamId ?? null} />
       </div>
@@ -196,6 +199,7 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
   const [open2, setOpen2] = useState(0)
   const [others, setOthers] = useState<{ user_id: string; display_name: string }[]>([])
   const [to, setTo] = useState('')
+  const [confirmMove, setConfirmMove] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -211,7 +215,7 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
   }, [open])
 
   const move = async () => {
-    if (!confirm('이 코드의 팀으로 옮길까요?\n\n지금 팀을 떠나 그 팀에 가입 신청해요. 이 팀의 일정은 더 이상 볼 수 없어요. 완료되지 않은 내 담당 일정은 선택한 사람에게 넘어가고, 고르지 않으면 담당자가 그대로 남아요(팀장이 나중에 넘길 수 있어요). 새 팀에서는 팀장이 승인해야 쓸 수 있어요.')) return
+    setConfirmMove(false)
     setBusy(true)
     setMsg('')
     const { data, error } = await supabase!.rpc('switch_team', to ? { join_code: code, handover_to: to } : { join_code: code })
@@ -239,11 +243,11 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && move()}
+              onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && setConfirmMove(true)}
               placeholder="예) 3F2A-9C41D7"
               className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm uppercase outline-none focus:border-brand-500 dark:border-neutral-600"
             />
-            <button onClick={move} disabled={!code.trim() || busy} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
+            <button onClick={() => setConfirmMove(true)} disabled={!code.trim() || busy} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
               옮기기
             </button>
           </div>
@@ -266,6 +270,14 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
           </button>
         </div>
       )}
+      {confirmMove && <ConfirmDialog
+        title="다른 팀으로 옮길까요?"
+        description="지금 팀을 떠나 새 팀에 가입 신청합니다. 현재 팀의 일정은 더 이상 볼 수 없고, 새 팀에서는 팀장 승인이 필요해요."
+        detail={`완료되지 않은 내 담당 일정 ${open2}건${to ? '은 선택한 팀원에게 넘어갑니다.' : '은 담당자가 그대로 유지됩니다.'}`}
+        confirmLabel="팀 옮기기"
+        onCancel={() => setConfirmMove(false)}
+        onConfirm={() => void move()}
+      />}
     </div>
   )
 }

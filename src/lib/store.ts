@@ -3,6 +3,10 @@ import { supabase } from './supabase'
 import { MOCK_SCHEDULES } from './mock'
 import { DEFAULT_LABELS, FALLBACK_LABEL_ID, syncStatus, autoStatus, type Label, type Member, type NewSchedule, type Schedule } from './types'
 
+const emitScheduleNotificationRefresh = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('schedule-notifications-refresh'))
+}
+
 const KEY = 'ai-calendar-mock-v3'
 const LABEL_KEY = 'ai-calendar-labels-v1'
 
@@ -91,6 +95,7 @@ export function useSchedules(teamId: string | null) {
       if (data) {
         const row = fromRow(data)
         setItems((cur) => (cur.some((s) => s.id === row.id) ? cur : [...cur, row]))
+        emitScheduleNotificationRefresh()
       }
     },
     [teamId],
@@ -105,6 +110,7 @@ export function useSchedules(teamId: string | null) {
     if (supabase) {
       const { error } = await supabase.from('schedules').update(synced).eq('id', id)
       if (error) setItems((cur) => cur.map((s) => (s.id === id ? prev : s)))
+      else emitScheduleNotificationRefresh()
     }
   }, [])
 
@@ -114,6 +120,7 @@ export function useSchedules(teamId: string | null) {
     if (supabase) {
       const { error } = await supabase.from('schedules').delete().eq('id', id)
       if (error) setItems(prev)
+      else emitScheduleNotificationRefresh()
     }
   }, [])
 
@@ -219,7 +226,10 @@ export function usePending(teamId: string | null) {
   return { list, owner: role === 'owner', canApprove: role === 'owner' || role === 'admin', loaded, approve, reject, reload: load }
 }
 
-const MOCK_MEMBERS = ['정민', '신현주', '채연', '한재원']
+const MOCK_MEMBERS = [
+  '정민', '신현주', '채연', '한재원',
+  ...Array.from({ length: 20 }, (_, i) => `테스트팀원${String(i + 1).padStart(2, '0')}`),
+]
 
 /** 팀원 목록. Supabase 모드는 team_members(이름·사진, 떠난 팀원 포함 — left 표시), Mock 모드는 데모 이름 + 일정에 쓰인 이름 */
 export function useMembers(teamId: string | null, items: Schedule[], guest = false): Member[] {

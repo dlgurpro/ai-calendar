@@ -4,6 +4,7 @@ import type { Member, NewSchedule } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { parseInput } from '../lib/parser'
 import { koDate } from '../lib/dates'
+import { ConfirmDialog } from './ConfirmDialog'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
@@ -20,6 +21,7 @@ interface Props {
 export function InputBar({ today, onEdit, members = [], className = '' }: Props) {
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
+  const [showSpeechNotice, setShowSpeechNotice] = useState(false)
   const recRef = useRef<any>(null)
   /** 사용자가 마이크를 켜 둔 상태인지. 브라우저가 침묵으로 세션을 끊어도 이 값이 true면 다시 시작합니다. */
   const wantRef = useRef(false)
@@ -76,7 +78,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
   }
 
   const toggleMic = () => {
-    if (!SR) return alert('이 브라우저는 음성 입력을 지원하지 않습니다. (Chrome/Safari + HTTPS 필요)')
+    if (!SR) return setShowSpeechNotice(true)
     if (listening) return stopMic()
     wantRef.current = true
     baseRef.current = ''
@@ -115,8 +117,14 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
           {parsed.draft.start_time && (
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{parsed.draft.start_time}</span>
           )}
+          {parsed.draft.end_time && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">종료 {parsed.draft.end_time}</span>
+          )}
           <span className="truncate font-medium text-slate-700 dark:text-neutral-200">{parsed.draft.title}</span>
           {!parsed.hasDate && <span className="text-amber-600">날짜 미인식 → 오늘로 채움</span>}
+          {parsed.assignee_names.filter((name) => !members.some((member) => member.name === name)).map((name) => (
+            <span key={name} className="text-amber-600">담당자 확인 필요: {name}</span>
+          ))}
         </div>
       )}
       <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-400 dark:border-neutral-600 dark:bg-neutral-800">
@@ -124,7 +132,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && submit()}
-          placeholder={listening ? '듣고 있어요…' : '예) 내일 오후 2시부터 3시까지 가정 방문 담당자는 홍길동'}
+          placeholder="예) 내일 오후 2시부터 3시까지 가정 방문 담당자는 홍길동"
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
         />
         <button
@@ -145,6 +153,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
           <Send size={16} />
         </button>
       </div>
+      {showSpeechNotice && <ConfirmDialog title="음성 입력을 사용할 수 없어요" description="현재 브라우저에서는 음성 입력을 지원하지 않습니다." detail="Chrome 또는 Safari에서 HTTPS로 접속해 주세요." onCancel={() => setShowSpeechNotice(false)} onConfirm={() => setShowSpeechNotice(false)} />}
     </div>
   )
 }

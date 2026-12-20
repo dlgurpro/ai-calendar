@@ -22,11 +22,12 @@ const STRONG_DEADLINE = /마감|제출|기한/
 const CATEGORY_RULES: [Category, RegExp][] = [
   ['leave', /연차|부재/],
   ['vacation', /휴가|반차|시간차/],
-  ['deadline', /마감|제출|보고|기한/],
-  ['visit', /방문|상담|면접|출장|외근/],
-  ['meeting', /회의|미팅|간담|면담/],
-  ['edu', /교육|강의|연수|세미나|특강/],
-  ['event', /행사|워크샵|워크숍|종무식|시무식|송년|회식|야유회|체육대회|기념식/],
+  ['deadline', /마감|제출|기한/],
+  ['visit', /방문|상담|면접|출장|외근|현장\s*점검/],
+  ['meeting', /회의|미팅|간담|면담|회의록\s*검토/],
+  ['edu', /교육|강의|연수|세미나|특강|훈련|수업/],
+  ['event', /행사|워크샵|워크숍|종무식|시무식|송년|회식|야유회|체육대회|기념식|개소식|발대식/],
+  ['work', /업무|서류\s*작성|자료\s*정리|문서\s*작성|업무\s*처리/],
 ]
 
 /**
@@ -63,6 +64,12 @@ function tidyTitle(t: string) {
     .replace(/(님|씨)(?:은|는|이|가)(?=\s|$)/g, '$1')
     .replace(/(연차|휴가|반차|시간차)(?:으로|로)(?=\s|$)/g, '$1')
     .replace(/(?:잡을|잡아야\s*할)\s*것/g, ' ')
+    .replace(/(^|\s)나\s+(?=휴가|연차|반차)/g, '$1')
+    .replace(/(휴가|연차|반차)(?:야|예요|입니다)(?=\s|$)/g, '$1')
+    .replace(/(마감)(?:이야|이에요|입니다)[.!]?/g, '$1 ')
+    .replace(/(?:이|가)\s*있(?:어|어요|습니다)[.!]?/g, ' ')
+    .replace(/(^|\s)일정(?=\s|$)/g, ' ')
+    .replace(/(?:^|\s)[,.]+(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -75,6 +82,27 @@ function pad(n: number) {
 /** members: 팀원 이름 목록(선택). 문장에 팀원 이름이 나오면 담당자로 읽는다. 값만 받으므로 순수 함수를 유지 */
 export function parseInput(raw: string, today = todayStr(), labels: Label[] = DEFAULT_LABELS, members: string[] = []): ParsedInput {
   let text = ` ${raw.trim()} `
+  text = text.replace(/부터(?=(?:열두|열한|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시)/g, '부터 ')
+  // 음성 인식 결과가 한글 숫자로 적힌 경우에도 시각과 기간을 읽는다.
+  const spokenHours: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, '열한': 11, '열두': 12 }
+  text = text.replace(/(?<![가-힣])(열두|열한|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시(?!간)/g, (_, n: string) => `${spokenHours[n]}시`)
+  text = text.replace(/(하루|이틀|사흘|나흘)\s*(?=동안|간)/g, (_, n: string) => `${({ 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4 } as Record<string, number>)[n]}일 `)
+  // 담당자를 정정하면 마지막으로 말한 이름만 사용한다.
+  text = text.replace(/담당(?:자)?\s*(?:은|는|이|가)?\s*[가-힣A-Za-z0-9]+(?:으로|로)?[\s\S]*?아니다\s*담당(?:자)?\s*(?:은|는|이|가)?\s*([가-힣A-Za-z0-9]+?)(?:으로|로)?\s*(?:해\s*(?:줘|주세요))(?=\s|[.!?]|$)/, '담당자는 $1 ')
+  // 시작·종료 역할이 명시된 시각은 말한 순서와 관계없이 짝짓는다.
+  const timeValue = '(?:(?:오전|오후|아침|저녁|밤|새벽|낮)\\s*)?(?:\\d{1,2}\\s*시(?:\\s*(?:\\d{1,2}\\s*분|반))?|\\d{1,2}:\\d{2}|정오)'
+  const roleTime = new RegExp(`(시작|종료|마감|끝나는|끝날)\\s*(?:시간|시각)?\\s*(?:은|는|이|가|을|:)?\\s*(${timeValue})\\s*(?:부터|까지|으로|로|에)?`, 'g')
+  const roles = [...text.matchAll(roleTime)]
+  const startRole = roles.find((hit) => hit[1] === '시작')
+  const endRole = roles.find((hit) => hit[1] !== '시작')
+  if (startRole && endRole) {
+    for (const hit of [startRole, endRole].sort((a, b) => b.index! - a.index!)) {
+      text = text.slice(0, hit.index) + ' ' + text.slice(hit.index! + hit[0].length)
+    }
+    const asKoreanTime = (value: string) => value.replace(/정오/g, '12시').replace(/(\d{1,2}):(\d{2})/, '$1시 $2분')
+    text += ` ${asKoreanTime(startRole[2])}부터 ${asKoreanTime(endRole[2])}까지 `
+    text = text.replace(/(?:마감해야\s*(?:되고|하고)|하면\s*될\s*것\s*같아)[.,]?/g, ' ')
+  }
   const cut = (re: RegExp) => {
     text = text.replace(re, ' ')
   }
@@ -193,10 +221,16 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     return `${pad(h)}:${pad(min)}`
   }
   const SEP = '(?:~|∼|–|-|부터)'
-  const KO_T = `(?:(${AP})\\s*)?(\\d{1,2})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?`
+  const KO_T = `(?<![\\d])(?:(${AP})\\s*)?([01]?\\d|2[0-3])\\s*시(?!간)\\s*(?:([0-5]?\\d)\\s*분|(반))?`
   const T_RANGE_KO = new RegExp(`${KO_T}\\s*${SEP}\\s*(?:(${AP})\\s*)?(\\d{1,2})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?\\s*(?:까지)?`)
   const T_RANGE_COLON = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)\s*(?:~|∼|–|-|부터)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])\s*(?:까지)?/
   const T_ONE_KO = new RegExp(KO_T)
+  // 시작과 종료 시각을 별도 문장으로 말한 경우만 종료 시각을 따로 읽는다.
+  text = text.replace(/((?:종료|끝나는|끝날)\s*(?:시간)?\s*(?:은|는|이|가|:)?\s*)정오/g, '$112시')
+  const endCandidate = text.match(new RegExp(`(?:[가-힣]+\\s+)?(?:종료|끝나는|끝날)\\s*(?:시간)?\\s*(?:은|는|이|가|:)?\\s*${KO_T}\\s*(?:로|으로|에)?\\s*(?:알고\\s*있는데|알고\\s*있어|입니다|이에요|예요|이야|야)?[.,]?`))
+  const remainder = endCandidate ? text.replace(endCandidate[0], ' ') : text
+  const explicitEnd = endCandidate && (T_ONE_KO.test(remainder) || /(?<![\d:])\d{1,2}:\d{2}(?![\d:])/.test(remainder)) ? endCandidate : null
+  if (explicitEnd) text = remainder
   if ((m = text.match(T_RANGE_KO))) {
     const ap1 = apOf(m[1])
     time = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, ap1)
@@ -210,14 +244,25 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     endTime = `${pad(+m[3])}:${m[4]}`
     text = text.replace(m[0], ' ')
   } else if ((m = text.match(T_ONE_KO))) {
-    time = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, apOf(m[1]))
-    text = text.replace(m[0], ' ')
+    const value = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, apOf(m[1]))
+    const after = text.slice(m.index! + m[0].length)
+    if (/^\s*까지/.test(after) && STRONG_DEADLINE.test(raw)) {
+      endTime = value
+      text = text.slice(0, m.index) + ' ' + after.replace(/^\s*까지/, ' ')
+    } else {
+      time = value
+      text = text.replace(m[0], ' ')
+    }
   } else if ((m = text.match(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/))) {
     time = `${pad(+m[1])}:${m[2]}`
     text = text.replace(m[0], ' ')
   } else if ((m = text.match(/정오/))) {
     time = '12:00'
     cut(/정오/)
+  }
+  if (time && !endTime && explicitEnd) {
+    const endAp = apOf(explicitEnd[1])
+    endTime = hm(+explicitEnd[2], explicitEnd[4] ? 30 : explicitEnd[3] ? +explicitEnd[3] : 0, endAp)
   }
   // 시각이 없어도 끼니 말에서 보통 시각을 추정: 점심 12시, 저녁 식사·약속 18시, 아침 식사 8시
   if (!time) {
@@ -237,7 +282,7 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     }
   }
   if (time && endTime && endTime <= time) endTime = null // 끝이 시작보다 빠르면 잘못 읽은 것
-  const hasTime = time !== null
+  const hasTime = time !== null || endTime !== null
 
   // ---- 카테고리 ----
   const full = raw
@@ -252,14 +297,18 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     return t.length >= 2 ? t : n
   }
   // "담당자는 홍길동", "담당 홍길동", "홍길동 담당" 처럼 담당자를 직접 말한 경우를 가장 먼저 읽는다
-  const NAMES = `((?:[가-힣]{2,4}\\s*[,/·&、]\\s*)*[가-힣]{2,4})`
+  const NAMES = `((?:[가-힣A-Za-z0-9]{2,20}\\s*[,/·&、]\\s*)*[가-힣A-Za-z0-9]{2,20})`
   const explicit =
     text.match(new RegExp(`담당(?:자)?\\s*(?:은|는|이|가|:|：)?\\s*${NAMES}\\s*(?:${TITLES})?님?`)) ??
     text.match(new RegExp(`${NAMES}\\s*(?:${TITLES})?님?\\s*담당(?:자)?(?![가-힣])`))
   const a = text.match(new RegExp(`([가-힣]{2,4})\\s*(?:${TITLES})?님`))
   // 이름 없이 "담당자는"만 쓴 경우 "자는" 같은 조사 조각을 이름으로 읽지 않도록 거른다
   if (explicit && !NOT_NAME.test(explicit[1]) && !/^자/.test(explicit[1]) && !/^(?:미정|미지정|없음|추후|모름)$/.test(explicit[1])) {
-    for (const n of explicit[1].split(/\s*[,/·&、]\s*/)) if (n) assignee_names.push(stripTitle(n))
+    for (const n of explicit[1].split(/\s*[,/·&、]\s*/)) {
+      if (!n) continue
+      const withoutEnding = n.replace(/(?:이야|야|이에요|예요)$/, '')
+      assignee_names.push(stripTitle(members.includes(n) || !members.includes(withoutEnding) ? n : withoutEnding))
+    }
     text = text.replace(explicit[0], ' ')
   } else if (a && !NOT_NAME.test(a[1]) && !ONLY_TITLE.test(a[1])) {
     assignee_names.push(stripTitle(a[1]))
