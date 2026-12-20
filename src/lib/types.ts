@@ -99,7 +99,7 @@ export function syncStatus(prev: Pick<Schedule, 'status' | 'is_completed'>, patc
 }
 
 /** 날짜에 따라 상태가 저절로 바뀌는 기본 종류: 교육·행사·연차·휴가. DB 의 auto_schedule_status 와 같은 규칙 */
-const AUTO_STATUS = new Set(['edu', 'event', 'leave', 'vacation'])
+export const AUTO_STATUS = new Set(['edu', 'event', 'leave', 'vacation'])
 
 /** 시작했으면 진행 중, 끝났으면 완료로 바꿔 돌려준다. 앞으로만 넘긴다 (데모 모드용. Supabase 모드는 DB 함수가 처리) */
 export function autoStatus(s: Schedule, now = new Date()): Schedule {

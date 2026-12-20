@@ -25,6 +25,7 @@ import { OperatorModal } from './components/OperatorPanel'
 import { JoinToast } from './components/JoinToast'
 import { BriefingModal } from './components/BriefingModal'
 import { StartReminder } from './components/StartReminder'
+import { AutoStatusNote } from './components/AutoStatusNote'
 import { useMedia } from './components/common'
 import { useSwipe } from './lib/useSwipe'
 
@@ -276,7 +277,9 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       />
 
       <div className="flex min-h-0 flex-1">
-        <main className="relative min-w-0 flex-1 overflow-hidden" {...swipe}>
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden" {...swipe}>
+          {!guest && <AutoStatusNote />}
+          <div className="min-h-0 flex-1">
           {view === 'board' ? (
             <BoardView
               items={filter === 'all' ? base : base}
@@ -305,6 +308,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
               <WeekView start={weekStart} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
             </div>
           )}
+          </div>
         </main>
 
         {/* PC 우측 슬림 패널 */}
