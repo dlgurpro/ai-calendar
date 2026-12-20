@@ -68,7 +68,7 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
                 setDragId(null)
                 setOver(null)
               }}
-              className={`flex min-h-0 w-[82%] shrink-0 snap-center flex-col rounded-lg p-2 transition md:w-auto ${
+              className={`flex min-h-0 w-[180px] shrink-0 snap-center flex-col rounded-lg p-2 transition md:w-auto ${
                 isOver ? 'bg-brand-50 ring-2 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/50' : 'bg-slate-100/80 dark:bg-neutral-800/40'
               }`}
             >
@@ -143,22 +143,27 @@ function Card({
         done ? 'border-brand-500' : 'border-transparent'
       } ${dragging ? 'opacity-40' : ''}`}
     >
-      <p className={`text-[15px] leading-snug ${done ? 'text-slate-400 dark:text-neutral-500' : 'text-slate-800 dark:text-neutral-100'}`}>{s.title}</p>
+      <p className={`min-w-0 truncate text-[13px] leading-snug md:whitespace-normal md:overflow-visible md:text-[15px] ${done ? 'text-slate-400 dark:text-neutral-500' : 'text-slate-800 dark:text-neutral-100'}`}>{s.title}</p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-nowrap items-center gap-1 md:flex-wrap md:gap-1.5">
         {/* 상태 칩: 할 일(회색)·진행 중(파랑)·완료(초록)을 종류 칩 앞에 항상 표시 */}
         {showsStatusChip(s) && <span
-          className={`inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-px text-xs font-semibold ${
+          className={`hidden md:inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-px text-xs font-semibold ${
             done ? 'bg-brand-500 text-white' : s.status === 'in_progress' ? 'bg-blue-500 text-white' : 'bg-slate-200 text-slate-600 dark:bg-neutral-600 dark:text-neutral-100'
           }`}
         >
           {STATUS_LABEL[s.status]}
         </span>}
         <span className={`rounded-[4px] border bg-white px-1.5 py-px text-xs dark:bg-transparent ${label.style.chip}`}>{label.name}</span>
+        {urgent && <span className="md:hidden"><DdayBadge s={s} today={today} /></span>}
+        <span className="ml-auto flex shrink-0 md:hidden">
+          <button type="button" disabled={idx === 0} onClick={(e) => { e.stopPropagation(); onMove(s, COLUMNS[idx - 1]) }} className="grid h-8 w-6 place-items-center rounded-md text-slate-400 disabled:opacity-25" aria-label="이전 단계로"><ChevronLeft size={16} /></button>
+          <button type="button" disabled={idx === COLUMNS.length - 1} onClick={(e) => { e.stopPropagation(); onMove(s, COLUMNS[idx + 1]) }} className="grid h-8 w-6 place-items-center rounded-md text-slate-400 disabled:opacity-25" aria-label="다음 단계로"><ChevronRight size={16} /></button>
+        </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-500 dark:text-neutral-400">
-        {hasCheck(s) ? (
+      <div className="mt-3 hidden flex-wrap items-center gap-x-2 gap-y-1.5 text-slate-500 md:flex dark:text-neutral-400">
+        <span className="hidden md:inline-flex">{hasCheck(s) ? (
           <CheckBox
             checked={s.is_completed}
             onChange={(v) => onMove(s, v ? 'done' : 'todo')}
@@ -166,43 +171,16 @@ function Card({
           />
         ) : (
           <span className={`h-3.5 w-3.5 shrink-0 rounded-[4px] ${label.style.dot}`} />
-        )}
-        <span className="shrink-0 font-mono text-[12.5px] tracking-tight">{date}</span>
+        )}</span>
+        <span className="hidden shrink-0 font-mono text-[12.5px] tracking-tight md:inline">{date}</span>
 
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {urgent && (
-            <DdayBadge s={s} today={today} />
-          )}
-          {/* 터치 기기용 이동 버튼 (HTML5 드래그가 안 되는 환경 대비) */}
-          <span className="flex md:hidden">
-            <button
-              disabled={idx === 0}
-              onClick={(e) => {
-                e.stopPropagation()
-                onMove(s, COLUMNS[idx - 1])
-              }}
-              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-neutral-700"
-              aria-label="이전 단계로"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              disabled={idx === COLUMNS.length - 1}
-              onClick={(e) => {
-                e.stopPropagation()
-                onMove(s, COLUMNS[idx + 1])
-              }}
-              className="rounded-md p-1 text-slate-400 enabled:hover:bg-slate-100 disabled:opacity-25 dark:enabled:hover:bg-neutral-700"
-              aria-label="다음 단계로"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </span>
+          {urgent && <span className="hidden md:inline-flex"><DdayBadge s={s} today={today} /></span>}
         </span>
       </div>
 
       {/* 담당자는 여러 명일 수 있어 줄바꿈해서 모두 보여줌 */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs dark:border-neutral-600">
+      <div className="mt-2.5 hidden flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5 text-xs md:flex dark:border-neutral-600">
         {s.assignee_names.length > 0 ? (
           <AssigneeChips names={s.assignee_names} />
         ) : (
