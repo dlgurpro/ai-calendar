@@ -391,11 +391,12 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         />
         {signup && <PasswordInput autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={setPw2} onEnter={() => ready && go()} />}
         {signup && <input className={`${input} uppercase`} placeholder="가입 코드 (팀장에게 받은 코드)" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400">로봇이 아닌지 확인해 주세요</p>
           {siteKey ? <Turnstile
             ref={captcha}
             siteKey={siteKey}
+            style={{ width: '100%', maxWidth: '100%' }}
             options={{ theme: 'auto', size: 'flexible' }}
             onSuccess={(token) => { setCaptchaToken(token); setCaptchaError('') }}
             onExpire={() => { setCaptchaToken(''); setCaptchaError('인증 시간이 만료됐어요. 다시 인증해 주세요.'); captcha.current?.reset() }}
