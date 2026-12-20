@@ -141,16 +141,19 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
 export function ChangePassword() {
   const [open, setOpen] = useState(false)
   const [pw, setPw] = useState('')
+  const [pwConfirm, setPwConfirm] = useState('')
   const [msg, setMsg] = useState('')
   const [ok, setOk] = useState(false)
 
   const run = async () => {
     setMsg('')
+    if (pw !== pwConfirm) return setMsg('새 비밀번호가 서로 일치하지 않아요.')
     const { error } = await supabase!.auth.updateUser({ password: pw })
     if (error) setMsg(error.message.includes('at least') ? '비밀번호는 6자 이상이어야 해요.' : error.message)
     else {
       setOk(true)
       setPw('')
+      setPwConfirm('')
       setOpen(false)
     }
   }
@@ -165,16 +168,24 @@ export function ChangePassword() {
             autoComplete="new-password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && pw.length >= 6 && run()}
             placeholder="새 비밀번호 (6자 이상)"
+            className="w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={pwConfirm}
+            onChange={(e) => setPwConfirm(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && pw.length >= 6 && pwConfirm && run()}
+            placeholder="새 비밀번호 확인"
             className="w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-neutral-600"
           />
           {msg && <p className="text-xs text-rose-500">{msg}</p>}
           <div className="flex gap-2">
-            <button onClick={() => (setOpen(false), setPw(''), setMsg(''))} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-300">
+            <button onClick={() => (setOpen(false), setPw(''), setPwConfirm(''), setMsg(''))} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-300">
               취소
             </button>
-            <button onClick={run} disabled={pw.length < 6} className="flex-1 rounded-lg bg-brand-500 py-2 text-xs font-semibold text-white disabled:opacity-50">
+            <button onClick={run} disabled={pw.length < 6 || !pwConfirm} className="flex-1 rounded-lg bg-brand-500 py-2 text-xs font-semibold text-white disabled:opacity-50">
               바꾸기
             </button>
           </div>

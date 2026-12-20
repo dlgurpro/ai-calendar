@@ -13,7 +13,7 @@ export function AutoStatusNote({ showTwoFactorPrompt = false, onSetupTwoFactor }
       <span className="break-keep">
         {names.length > 0 && <><b className="font-semibold">{names.join('·')}</b> 일정은 시작하면 ‘진행 중’, 끝나면 ‘완료’로 자동으로 바뀌어요.</>}
         {names.length > 0 && showTwoFactorPrompt && <span aria-hidden> · </span>}
-        {showTwoFactorPrompt && <button type="button" onClick={onSetupTwoFactor} className="font-semibold text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300">2단계 인증을 설정해 보세요.</button>}
+        {showTwoFactorPrompt && <button type="button" onClick={onSetupTwoFactor} className="font-semibold text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300">안전을 위해 2단계 인증을 설정해 보세요.</button>}
       </span>
     </div>
   )

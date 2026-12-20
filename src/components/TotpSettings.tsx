@@ -96,13 +96,14 @@ export function TotpSettings() {
     }
   }
 
-  return <section className="mt-4 space-y-2 border-t border-line pt-4 text-sm dark:border-neutral-600">
-    <h3 className="font-semibold">2단계 인증</h3>
+  const greenTheme = state === 'enabled'
+  return <section className={`mt-4 space-y-2 rounded-xl border text-sm ${greenTheme ? 'border-green-200 bg-green-50/70 dark:border-green-400/40 dark:bg-green-500/10' : 'border-orange-200 bg-orange-50/70 dark:border-orange-400/40 dark:bg-orange-500/10'} ${setup ? 'p-2' : 'p-4'}`}>
+    <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 dark:text-neutral-100"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${greenTheme ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300' : 'bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300'}`}><ShieldCheck size={20} aria-hidden /></span>2단계 인증 {state === 'enabled' && <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700 dark:bg-green-500/20 dark:text-green-300">사용 중</span>}{state === 'available' && !setup && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">설정 권장</span>}</h3>
     {state === 'loading' && <p>설정을 확인하고 있어요.</p>}
     {state === 'enabled' && <>
-      <p>인증기 사용 중 · 로그인할 때 인증 코드를 입력해 주세요.</p>
+      <p className="text-xs leading-relaxed text-slate-600 dark:text-neutral-300">로그인할 때 인증 앱의 코드를 입력해 주세요.</p>
       <button type="button" disabled={busy} onClick={() => setConfirmDisable(true)}
-        className="rounded-lg px-3 py-2 font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-neutral-800">
+        className="text-xs font-medium text-slate-500 underline underline-offset-2 hover:text-rose-600 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-rose-400">
         {busy ? '해제 중…' : '인증기 사용 해제'}
       </button>
     </>}
@@ -111,23 +112,21 @@ export function TotpSettings() {
       confirmLabel="사용 해제" tone="danger" onCancel={() => setConfirmDisable(false)} onConfirm={() => void disable()} />}
     {state === 'unavailable' && <p>인증기 설정을 불러올 수 없어요. 관리자에게 문의해 주세요.</p>}
     {state === 'available' && <>
+      {!setup && <p className="text-xs leading-relaxed text-slate-600 dark:text-neutral-300">안전한 로그인을 위해 인증기 앱을 등록해 주세요.</p>}
       {setup && <>
-        <div className="rounded-xl border-2 border-brand-300 bg-brand-50 px-3 py-3 text-slate-700 shadow-sm dark:border-brand-500/50 dark:bg-brand-500/10 dark:text-neutral-100">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck size={20} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
-            <div>
+        <div className="rounded-xl border border-orange-200 bg-orange-100/50 px-3 py-3 text-slate-700 dark:border-orange-400/30 dark:bg-orange-500/10 dark:text-neutral-100">
+          <div>
               <p className="font-bold">QR 코드는 Google OTP 앱에서 스캔해 주세요</p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-neutral-300">Google OTP가 없다면 먼저 설치해 주세요.<br />설치 후 <strong className="font-bold text-slate-800 dark:text-white">인증 앱</strong>에서 아래 QR 코드를 스캔해 주세요. 같은 휴대폰에서 설정한다면 설정 키를 직접 입력하면 됩니다.</p>
-            </div>
           </div>
         </div>
         <img className="mx-auto h-40 w-40 rounded-lg bg-white p-2" src={setup.qr} alt="인증기 등록 QR 코드" />
-        <details className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-neutral-800">
+        <details className="rounded-xl bg-orange-100/50 px-3 py-2.5 text-xs dark:bg-orange-500/10">
           <summary className="cursor-pointer font-semibold text-slate-700 dark:text-neutral-200">같은 휴대폰에서 설정하기</summary>
           <p className="mt-2 leading-relaxed text-slate-500 dark:text-neutral-400">인증 앱에서 ‘설정 키 입력’을 선택한 뒤 아래 키를 입력해 주세요.</p>
           <div className="mt-2">
             <span className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-neutral-400">설정 키</span>
-            <div className="flex items-center gap-2 rounded-lg border border-line bg-white p-2 dark:border-neutral-600 dark:bg-neutral-900">
+            <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 p-2 dark:border-orange-400/30 dark:bg-neutral-900">
               <code className="min-w-0 flex-1 break-all px-1 font-mono text-[11px] leading-relaxed">{setup.secret}</code>
               <button type="button" onClick={() => void copySetupKey()} title={copiedKey ? '복사됨' : '복사'} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800" aria-label={copiedKey ? '설정 키 복사됨' : '설정 키 복사'}>
                 {copiedKey ? <Check size={14} /> : <Copy size={14} />}
@@ -140,7 +139,7 @@ export function TotpSettings() {
           className="w-full rounded-lg border bg-transparent px-3 py-2" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
       </>}
       <button disabled={busy || (!!setup && code.length !== 6)} onClick={submit}
-        className="rounded-lg bg-brand-500 px-4 py-2 font-semibold text-white disabled:opacity-50">{setup ? '등록 확인' : '인증기 등록'}</button>
+        className="rounded-lg bg-orange-500 px-4 py-2 font-semibold text-white hover:bg-orange-600 disabled:opacity-50">{setup ? '등록 확인' : '인증기 등록'}</button>
     </>}
     {error && <p role="alert" className="text-rose-500">{error}</p>}
   </section>
