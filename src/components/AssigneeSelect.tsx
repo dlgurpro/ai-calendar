@@ -4,7 +4,7 @@ import type { Member } from '../lib/types'
 import { Initials } from './Assignees'
 
 /** 팀원 사진(없으면 이름 끝 두 글자 동그라미) */
-export function MemberFace({ m, size = 24 }: { m: Member; size?: number }) {
+export function MemberFace({ m, size = 27 }: { m: Member; size?: number }) {
   const style = { width: size, height: size }
   if (m.avatar_url) return <img src={m.avatar_url} alt="" referrerPolicy="no-referrer" style={style} className="shrink-0 rounded-full object-cover" />
   return <Initials name={m.name} size={size} />
@@ -64,7 +64,7 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal, 
               const m = all.find((x) => x.id === id)!
               return (
                 <span key={id} className="flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs font-medium dark:bg-neutral-700">
-                  <MemberFace m={m} size={18} />
+                  <MemberFace m={m} size={20} />
                   {m.name}
                 </span>
               )

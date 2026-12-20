@@ -15,7 +15,7 @@ export function initialsOf(name: string) {
 }
 
 /** 사진이 없는 사람을 사진 자리에 동그랗게 보여준다 (마우스를 올리면 전체 이름) */
-export function Initials({ name, size = 24 }: { name: string; size?: number }) {
+export function Initials({ name, size = 27 }: { name: string; size?: number }) {
   return (
     <span title={name} style={{ width: size, height: size, fontSize: size * 0.4 }} className="grid shrink-0 place-items-center rounded-full bg-slate-200 font-semibold leading-none text-slate-600 dark:bg-neutral-600 dark:text-neutral-100">
       {initialsOf(name)}
@@ -34,7 +34,7 @@ function Chip({ name, size }: { name: string; size: number }) {
 }
 
 /** 주간·칸반·목록·브리핑의 담당자 표시. 감싸는 쪽이 flex(줄바꿈·간격)를 정한다 */
-export function AssigneeChips({ names, size = 24 }: { names: string[]; size?: number }) {
+export function AssigneeChips({ names, size = 27 }: { names: string[]; size?: number }) {
   return (
     <>
       {names.map((n) => (
@@ -52,7 +52,7 @@ export function AssigneeInline({ names }: { names: string[] }) {
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">
       {names.map((n) => (
         <span key={n} className="inline-flex items-center gap-1">
-          {map.get(n) && <img src={map.get(n)} alt="" referrerPolicy="no-referrer" style={{ width: 16, height: 16 }} className="rounded-full object-cover" />}
+          {map.get(n) && <img src={map.get(n)} alt="" referrerPolicy="no-referrer" style={{ width: 18, height: 18 }} className="rounded-full object-cover" />}
           {n}
         </span>
       ))}
