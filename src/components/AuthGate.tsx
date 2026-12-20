@@ -273,8 +273,8 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         </button>
         {msg && <p className="text-xs text-rose-500">{msg}</p>}
         <button
-          // 로그인 화면에서는 로그인 버튼(브랜드 색)과 구분되게 주황색으로 크게 강조한다
-          className={signup ? outlineBtn : 'flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3.5 text-base font-bold text-white shadow-md shadow-amber-500/30 hover:bg-amber-600 disabled:opacity-50'}
+          // 로그인 화면에서는 로그인 버튼(브랜드 색)과 구분되게 인디고색으로 크게 강조한다
+          className={signup ? outlineBtn : 'flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-3.5 text-base font-bold text-white shadow-md shadow-indigo-500/30 hover:bg-indigo-600 disabled:opacity-50'}
           disabled={busy}
           onClick={async () => {
             setBusy(true)
