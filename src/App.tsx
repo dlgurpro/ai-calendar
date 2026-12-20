@@ -111,12 +111,17 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   }, [loaded, me.ready, briefAuto, today])
   const [cursor, setCursor] = useState(today)
   const [selected, setSelected] = useState(today)
-  const [view, setViewRaw] = useState<View>('month')
+  // 새로고침해도 보던 화면(월간·주간·칸반)이 유지되도록 이 탭에만 기억한다. 앱을 새로 열면 월간
+  const [view, setViewRaw] = useState<View>(() => {
+    const saved = sessionStorage.getItem('view')
+    return saved === 'week' || saved === 'board' ? saved : 'month'
+  })
   /** 주간에서 끌어서 옮긴 시작일. null 이면 일요일 시작의 기본 주 */
   const [freeStart, setFreeStart] = useState<string | null>(null)
   const setView = (v: View) => {
     setFreeStart(null)
     setViewRaw(v)
+    sessionStorage.setItem('view', v)
   }
   const [filter, setFilter] = useState<CatFilter>('all')
   /** 담당자 필터: 'all' · 'none'(담당자 없음) · 팀원 id */
