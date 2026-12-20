@@ -165,6 +165,7 @@ const SHOW_SOCIAL = false
 const card = 'mx-auto mt-24 w-[92%] max-w-sm rounded-3xl border border-line p-6 shadow-sm dark:border-neutral-700'
 const input = 'w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-brand-400 dark:border-neutral-600'
 const btn = 'w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50'
+const outlineBtn = 'w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800'
 
 const KO_ERROR: Record<string, string> = {
   'Invalid login credentials': '이메일 또는 비밀번호가 맞지 않아요.',
@@ -267,12 +268,13 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
         />
         {signup && <PasswordInput autoComplete="new-password" placeholder="비밀번호 확인" value={pw2} onChange={setPw2} onEnter={() => ready && go()} />}
         {signup && <input className={`${input} uppercase`} placeholder="가입 코드 (팀장에게 받은 코드)" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && go()} />}
-        <button className={btn} disabled={!ready || busy} onClick={go}>
+        {/* 로그인 화면에서는 둘러보기를 강조하려고 로그인 버튼은 테두리만 둔다. 회원가입에서는 '가입하기'가 주 버튼 */}
+        <button className={signup ? btn : outlineBtn} disabled={!ready || busy} onClick={go}>
           {signup ? '가입하기' : '로그인'}
         </button>
         {msg && <p className="text-xs text-rose-500">{msg}</p>}
         <button
-          className="w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          className={signup ? outlineBtn : `${btn} flex items-center justify-center gap-2 !py-3.5 !text-base shadow-md shadow-brand-500/30`}
           disabled={busy}
           onClick={async () => {
             setBusy(true)
@@ -280,6 +282,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
             setBusy(false)
           }}
         >
+          {!signup && <Eye size={18} />}
           로그인 없이 둘러보기 (보기만 가능)
         </button>
         <button className="w-full text-xs text-slate-400" onClick={() => {
