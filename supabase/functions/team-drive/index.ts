@@ -140,7 +140,10 @@ Deno.serve(async req => {
     const drive = async (path: string, options: RequestInit = {}) => {
       const response = await fetch('https://www.googleapis.com/' + path, { ...options, headers: { Authorization: 'Bearer ' + accessToken, ...options.headers } })
       if (response.status === 401) accessCache.delete(teamId)
-      if (!response.ok) throw new Error('Google Drive 파일 작업에 실패했습니다.')
+      if (!response.ok) {
+        console.warn(JSON.stringify({ event: 'drive_request_failed', action, status: response.status }))
+        throw new Error('Google Drive 파일 작업에 실패했습니다. (' + response.status + ')')
+      }
       return response
     }
     const fields = 'id,name,mimeType,size,modifiedTime'
@@ -261,9 +264,25 @@ Deno.serve(async req => {
         return { name: file.name, data: new Blob([Uint8Array.from(atob(file.content), c => c.charCodeAt(0))]) }
       })
       if (prepared.some(file => !file.name.trim() || file.data.size > 3 * 1024 * 1024)) return json({ error: '파일당 최대 3MB까지 올릴 수 있어요.' }, 400)
-      const folder = folderRow?.folder_id ?? await ensureFolder()
-      if (action === 'create') return json(await createFile(prepared[0].name, prepared[0].data, folder))
-      const results = await Promise.allSettled(prepared.map(file => createFile(file.name, file.data, folder)))
+      let folder = folderRow?.folder_id
+      if (folder) {
+        const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folder) + '?fields=id,trashed', { headers: { Authorization: 'Bearer ' + accessToken } })
+        if (response.status === 404 || (response.ok && (await response.json()).trashed)) {
+          checked(await db().from('team_drive_schedule_folders').delete().eq('team_id', teamId).eq('schedule_id', scheduleId).eq('folder_id', folder))
+          folder = undefined
+        } else if (!response.ok) throw new Error('저장 폴더 확인에 실패했습니다.')
+      }
+      if (!folder) {
+        const root = await findFolder('root', 'team_id', teamId, 'teamdal')
+        const date = schedule.start_date.replaceAll('-', '')
+        const parent = await findFolder(root, 'date', date, date)
+        folder = await findFolder(parent, 'schedule_id', scheduleId, schedule.title)
+        checked(await db().from('team_drive_schedule_folders').upsert({ team_id: teamId, schedule_id: scheduleId, folder_id: folder }))
+      }
+      const destination = folder
+      if (action === 'create') return json(await createFile(prepared[0].name, prepared[0].data, destination))
+      const results = await Promise.allSettled(prepared.map(file => createFile(file.name, file.data, destination)))
+      for (const result of results) if (result.status === 'rejected') console.warn(JSON.stringify({ event: 'drive_upload_failed', reason: result.reason instanceof Error ? result.reason.message : 'unknown' }))
       return json({ files: results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []), failed: results.filter(result => result.status === 'rejected').length })
     }
     if (action === 'delete-batch') {
