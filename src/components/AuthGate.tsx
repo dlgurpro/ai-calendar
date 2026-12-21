@@ -36,7 +36,17 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
       setUid(data.session?.user.id ?? null)
       setReady(true)
     })
-    const { data } = sb.auth.onAuthStateChange((_e, s) => { setUid(s?.user.id ?? null); setMfaVersion((v) => v + 1) })
+    // 같은 로그인 세션의 복귀 이벤트로 앱 전체를 다시 마운트하지 않는다.
+    let identity: string | null | undefined
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id ?? null
+      const changed = identity !== next
+      identity = next
+      setUid(next)
+      if (changed || event === 'MFA_CHALLENGE_VERIFIED' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+        setMfaVersion(v => v + 1)
+      }
+    })
     return () => data.subscription.unsubscribe()
   }, [sb])
 

@@ -5,12 +5,15 @@ import { ConfirmDialog } from './ConfirmDialog'
 
 type DriveFile = { id: string; name: string }
 const MAX_FILE_SIZE = 3 * 1024 * 1024
+const MAX_IMAGE_SIZE = 1024 * 1024
+const RESIZABLE_IMAGES = ['image/jpeg', 'image/png', 'image/webp']
 
 async function prepareAttachment(file: File): Promise<File> {
-  if (file.size <= MAX_FILE_SIZE) return file
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+  if (!RESIZABLE_IMAGES.includes(file.type)) {
+    if (file.size <= MAX_FILE_SIZE) return file
     throw new Error(`${file.name}: 파일당 최대 3MB까지 올릴 수 있어요.`)
   }
+  if (file.size <= MAX_IMAGE_SIZE) return file
   const image = await createImageBitmap(file)
   try {
     const canvas = document.createElement('canvas')
@@ -23,7 +26,7 @@ async function prepareAttachment(file: File): Promise<File> {
       canvas.height = Math.max(1, Math.round(image.height * scale))
       context.drawImage(image, 0, 0, canvas.width, canvas.height)
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mime, 0.85))
-      if (blob && blob.type === mime && blob.size <= MAX_FILE_SIZE) {
+      if (blob && blob.type === mime && blob.size <= MAX_IMAGE_SIZE) {
         return new File([blob], file.name, { type: blob.type })
       }
       scale *= 0.75
@@ -78,7 +81,7 @@ export function TeamDrive({ teamId, admin, scheduleId }: { teamId: string; admin
     {email && scheduleId && <>
       <div className="mt-2 border-y border-slate-200 py-2 dark:border-neutral-700">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-slate-500 dark:text-neutral-400">파일당 3MB · 큰 사진 자동 축소</p>
+        <p className="text-xs text-slate-500 dark:text-neutral-400">파일당 3MB · 사진은 1MB로 자동 축소</p>
         <label className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-neutral-700 ${busy ? 'cursor-wait opacity-50' : 'cursor-pointer'}`}><Plus size={14} aria-hidden />파일 추가<input type="file" multiple disabled={busy} className="sr-only" onChange={e => {
         const selected = Array.from(e.target.files ?? [])
         e.target.value = ''
@@ -86,7 +89,7 @@ export function TeamDrive({ teamId, admin, scheduleId }: { teamId: string; admin
         void run(async () => {
           const prepared = []
           for (const file of selected) {
-            setProgress({ names: [file.name], label: file.size > MAX_FILE_SIZE ? '변환 중' : '업로드 준비 중' })
+            setProgress({ names: [file.name], label: RESIZABLE_IMAGES.includes(file.type) && file.size > MAX_IMAGE_SIZE ? '변환 중' : '업로드 준비 중' })
             prepared.push(await prepareAttachment(file))
           }
           try {
