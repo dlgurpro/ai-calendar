@@ -46,6 +46,7 @@ export function Comments({ scheduleId, meId, members, readOnly, focus }: { sched
   const userId = meId ?? 'demo'
   const withinEditWindow = (c: Comment, clock = Date.now()) => clock - new Date(c.created_at).getTime() < 60 * 60 * 1000
   useEffect(() => {
+    if (readOnly && supabase) return
     let alive = true
     const load = async () => {
       if (!supabase) {
@@ -65,7 +66,7 @@ export function Comments({ scheduleId, meId, members, readOnly, focus }: { sched
     void load()
     const timer = setInterval(() => void load(), 15000)
     return () => { alive = false; clearInterval(timer) }
-  }, [scheduleId])
+  }, [scheduleId, readOnly])
   const submit = async () => {
     const value = body.trim()
     if (!value || busy || (supabase && !meId)) return

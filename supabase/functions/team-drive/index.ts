@@ -99,7 +99,10 @@ const accessCache = new Map<string, { encrypted: string; token: string; expires:
 
 Deno.serve(async req => {
   if (req.method === 'GET') return callback(new URL(req.url))
-  const cors = { 'Access-Control-Allow-Origin': origin(), 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+  // 운영 앱과 로컬 개발 앱의 요청만 허용한다. OAuth 완료 후 이동 주소는 운영 설정을 따른다.
+  const requestOrigin = req.headers.get('Origin')
+  const allowedOrigins = [origin(), 'http://localhost:5173']
+  const cors = { ...(requestOrigin && allowedOrigins.includes(requestOrigin) ? { 'Access-Control-Allow-Origin': requestOrigin } : {}), 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
   const json = (data: unknown, status = 200) => Response.json(data, { status, headers: cors })
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {

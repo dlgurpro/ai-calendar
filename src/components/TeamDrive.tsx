@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, FileText, LoaderCircle, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Cloud, Download, FileText, LoaderCircle, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -37,7 +37,7 @@ async function prepareAttachment(file: File): Promise<File> {
   }
 }
 
-export function TeamDrive({ teamId, admin, scheduleId }: { teamId: string; admin: boolean; scheduleId?: string }) {
+export function TeamDrive({ teamId, admin, scheduleId, readOnly = false }: { teamId: string; admin: boolean; scheduleId?: string; readOnly?: boolean }) {
   const [email, setEmail] = useState<string | null>(null)
   const [files, setFiles] = useState<DriveFile[]>([])
   const [message, setMessage] = useState('')
@@ -66,7 +66,18 @@ export function TeamDrive({ teamId, admin, scheduleId }: { teamId: string; admin
     try { await task() } catch (e) { setMessage(e instanceof Error ? e.message : '처리 실패') }
     finally { setBusy(false); setProgress(null) }
   }
-  useEffect(() => { void run(load) }, [teamId, scheduleId])
+  useEffect(() => { if (!readOnly) void run(load) }, [teamId, scheduleId, readOnly])
+  if (!scheduleId) return <DriveConnectionPanel
+    email={readOnly ? 'demo@example.com' : email}
+    disabled={readOnly || busy || !admin}
+    onConnect={() => void run(async () => { const result = await call('connect'); window.location.assign(result.url) })}
+    onDisconnect={() => void run(async () => { await call('disconnect'); await load() })}
+    message={message}
+  />
+  if (readOnly) return <section className="mt-5">
+    <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-neutral-100"><Paperclip size={16} aria-hidden />파일 첨부</h3>
+    <div className="mt-2 border-y border-slate-200 py-3 text-xs text-slate-400 dark:border-neutral-700">둘러보기에서는 파일 첨부 기능을 사용할 수 없어요.</div>
+  </section>
   const button = 'rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50'
   return <section className="mt-5">
     <div className="flex items-center justify-between gap-3">
@@ -163,5 +174,33 @@ export function TeamDrive({ teamId, admin, scheduleId }: { teamId: string; admin
       }}
     />}
     {message && <p role="alert" className="mt-2 text-xs text-rose-500">{message}</p>}
+  </section>
+}
+
+/** 팀원 관리와 둘러보기에서 동일한 Drive 연결 영역을 사용한다. */
+export function DriveConnectionPanel({ email, disabled, onConnect, onDisconnect, message }: {
+  email: string | null
+  disabled: boolean
+  onConnect?: () => void
+  onDisconnect?: () => void
+  message?: string
+}) {
+  return <section className="mt-5">
+    <h3 className="mb-2 text-sm font-bold">Google Drive</h3>
+    <div className="rounded-xl border border-line p-3 dark:border-neutral-600">
+      <div className="flex items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"><Cloud size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-slate-700 dark:text-neutral-200">팀 공용 파일 저장소</p>
+          <p className="mt-1 break-all text-xs text-slate-500 dark:text-neutral-400">{email ?? '연결된 계정이 없어요.'}</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${email ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400' : 'bg-slate-100 text-slate-500 dark:bg-neutral-700'}`}>{email ? '연결됨' : '미연결'}</span>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={disabled} onClick={onConnect} className="flex-1 rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{email ? '다시 연결' : 'Google Drive 연결'}</button>
+        {email && <button type="button" disabled={disabled} onClick={onDisconnect} className="flex-1 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-slate-600 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300">연결 해제</button>}
+      </div>
+      {message && <p role="alert" className="mt-2 text-xs text-rose-500">{message}</p>}
+    </div>
   </section>
 }

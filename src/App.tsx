@@ -20,6 +20,7 @@ import { CommentNotifications } from './components/CommentNotifications'
 import { LabelManager } from './components/LabelManager'
 import { AssigneePrompt } from './components/AssigneePrompt'
 import { AuthGate } from './components/AuthGate'
+import { GuestManagement } from './components/GuestManagement'
 import { InviteModal } from './components/InviteModal'
 import { ProfileModal } from './components/ProfileModal'
 import { OperatorModal } from './components/OperatorPanel'
@@ -82,6 +83,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   }, [members, rawItems])
   const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
   const [labelMgr, setLabelMgr] = useState(false)
+  const [guestManagement, setGuestManagement] = useState<'operator' | 'members' | 'profile' | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [totpEnabled, setTotpEnabled] = useState<boolean | null>(null)
@@ -290,11 +292,11 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onDark={() => setDark(!dark)}
         onDrawer={() => setDrawer(!drawer)}
         onManageLabels={() => (guest ? setNotice(GUEST_MSG) : setLabelMgr(true))}
-        onInvite={teamId && !guest ? () => setInviteOpen(true) : undefined}
-        onOperator={supabase && !guest && (isOp || pending.owner) ? () => setOperatorOpen(true) : undefined}
+        onInvite={guest ? () => setGuestManagement('members') : teamId ? () => setInviteOpen(true) : undefined}
+        onOperator={guest ? () => setGuestManagement('operator') : supabase && (isOp || pending.owner) ? () => setOperatorOpen(true) : undefined}
         pendingCount={pending.canApprove ? pending.list.length : 0}
         onSignOut={onSignOut}
-        onProfile={teamId && !guest ? () => setProfileOpen(true) : undefined}
+        onProfile={guest ? () => setGuestManagement('profile') : teamId ? () => setProfileOpen(true) : undefined}
         onAbout={() => setAboutOpen(true)}
         guest={guest}
       />
@@ -429,6 +431,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         />
       )}
       {teamId && !guest && <StartReminder items={items} meId={me.id} onOpen={open} />}
+      {guestManagement && <GuestManagement kind={guestManagement} onClose={() => setGuestManagement(null)} />}
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => { setProfileOpen(false); void refreshTotp() }} />}

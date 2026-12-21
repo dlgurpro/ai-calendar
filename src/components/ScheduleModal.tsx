@@ -257,8 +257,8 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
         </fieldset>
-        {target.mode === 'edit' && !readOnly && teamId && <TeamDrive teamId={teamId} admin={false} scheduleId={target.schedule.id} />}
-        {target.mode === 'edit' && !readOnly && <Comments scheduleId={target.schedule.id} meId={meId} members={members} readOnly={readOnly} focus={target.showComments} />}
+        {target.mode === 'edit' && teamId && <TeamDrive teamId={teamId} admin={false} scheduleId={target.schedule.id} readOnly={readOnly} />}
+        {target.mode === 'edit' && <Comments scheduleId={target.schedule.id} meId={meId} members={members} readOnly={readOnly} focus={target.showComments} />}
         {target.mode === 'create' && !readOnly && <p className="mt-4 text-xs text-slate-400">일정을 등록한 후 댓글을 달 수 있어요.</p>}
         </div>
 
@@ -274,8 +274,8 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
           <button onClick={onClose} className={`rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300 ${readOnly || locked ? 'flex-1' : ''}`}>
             {readOnly || locked || (target.mode === 'edit' && !hasChanges) ? '닫기' : '취소'}
           </button>
-          {!readOnly && !locked && (
-            <button onClick={save} disabled={!f.title.trim() || (target.mode === 'edit' && !hasChanges)} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40">
+          {(!locked || readOnly) && (
+            <button onClick={save} disabled={readOnly || !f.title.trim() || (target.mode === 'edit' && !hasChanges)} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40">
               {target.mode === 'edit' ? '일정 변경 저장' : '등록'}
             </button>
           )}
