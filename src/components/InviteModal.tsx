@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Pending } from '../lib/store'
+import { TeamDrive } from './TeamDrive'
 import { ConfirmDialog } from './ConfirmDialog'
 
 interface Props {
+  teamId: string
   pending: Pending[]
   /** 팀장: 역할 변경·팀장 넘기기·비밀번호 초기화 가능 */
   owner: boolean
@@ -32,7 +34,7 @@ const tempPassword = () => {
 const copyText = async (t: string) => navigator.clipboard.writeText(t)
 
 /** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만). Supabase 모드 전용 */
-export function InviteModal({ pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
+export function InviteModal({ teamId, pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
   const [membersVersion, setMembersVersion] = useState(0)
   const membersChanged = () => {
@@ -91,6 +93,7 @@ export function InviteModal({ pending, owner, canApprove, teamName, onTeamRename
         )}
 
         {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
+        <TeamDrive teamId={teamId} admin={canApprove} />
         {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
         {owner && <ManageRoles onChanged={membersChanged} refresh={pending.length} />}
         {owner && <LeftMembers onChanged={membersChanged} refresh={pending.length + membersVersion} />}

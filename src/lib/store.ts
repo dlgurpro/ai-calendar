@@ -39,7 +39,7 @@ function toRow<T extends object>(o: T): Omit<T, 'assignee_names'> {
 }
 
 /** Mock 모드: localStorage 영속 / Supabase 모드: DB + Realtime */
-export function useSchedules(teamId: string | null) {
+export function useSchedules(teamId: string | null, start: string, end: string, today: string, board: boolean) {
   const [items, setItems] = useState<Schedule[]>(() => (supabase ? [] : loadMock().map((s) => autoStatus(s))))
   const itemsRef = useRef(items)
   itemsRef.current = items
@@ -56,13 +56,31 @@ export function useSchedules(teamId: string | null) {
     let alive = true
     // 교육·행사·연차·휴가의 상태를 시각에 맞춘다(진행 중·완료). 바뀐 행은 실시간 구독으로 들어온다. 둘러보기(anon)는 권한이 없어 아무 일도 안 한다
     const completePast = () => sb.rpc('complete_past_schedules')
-    // 처음에는 상태를 맞춘 뒤 불러와서, 예전 상태가 잠깐 보이지 않게 한다 (실패해도 불러온다)
-    completePast().then(async () => {
-      const { data } = await sb.from('schedules').select('*').eq('team_id', teamId)
-      if (!alive) return
-      if (data) setItems(data.map(fromRow))
-      setLoaded(true)
-    })
+    const cutoff = new Date(today + 'T12:00:00')
+    cutoff.setDate(cutoff.getDate() - 30)
+    const recent = cutoff.toLocaleDateString('en-CA')
+    const scope = [
+      `and(start_date.lte.${end},end_date.gte.${start})`,
+      `and(start_date.lte.${today},end_date.gte.${today})`,
+      'status.neq.done',
+      ...(board ? [`and(status.eq.done,end_date.gte.${recent})`] : []),
+    ].join(',')
+    const matches = (row: Schedule) => (row.start_date <= end && row.end_date >= start)
+      || (row.start_date <= today && row.end_date >= today)
+      || row.status !== 'done' || (board && row.end_date >= recent)
+    setLoaded(false)
+    const load = async () => {
+      const rows: Schedule[] = []
+      for (let offset = 0; alive; offset += 500) {
+        const { data, error } = await sb.from('schedules').select('*').eq('team_id', teamId).or(scope).order('id').range(offset, offset + 499)
+        if (error || !data) return
+        rows.push(...data.map(fromRow))
+        if (data.length < 500) break
+      }
+      if (alive) { setItems(rows); setLoaded(true) }
+    }
+    void load()
+    void completePast().then()
     const timer = setInterval(() => void completePast().then(), 5 * 60 * 1000) // then 을 불러야 요청이 나간다
 
     const ch = sb
@@ -73,7 +91,7 @@ export function useSchedules(teamId: string | null) {
           setItems((cur) => cur.filter((s) => s.id !== id))
         } else {
           const row = fromRow(p.new)
-          setItems((cur) => (cur.some((s) => s.id === row.id) ? cur.map((s) => (s.id === row.id ? row : s)) : [...cur, row]))
+          setItems((cur) => !matches(row) ? cur.filter(s => s.id !== row.id) : (cur.some((s) => s.id === row.id) ? cur.map((s) => (s.id === row.id ? row : s)) : [...cur, row]))
         }
       })
       .subscribe()
@@ -82,7 +100,7 @@ export function useSchedules(teamId: string | null) {
       clearInterval(timer)
       sb.removeChannel(ch)
     }
-  }, [teamId])
+  }, [teamId, start, end, today, board])
 
   const add = useCallback(
     async (d: NewSchedule) => {
@@ -110,7 +128,13 @@ export function useSchedules(teamId: string | null) {
     if (supabase) {
       const { error } = await supabase.from('schedules').update(synced).eq('id', id)
       if (error) setItems((cur) => cur.map((s) => (s.id === id ? prev : s)))
-      else emitScheduleNotificationRefresh()
+      else {
+        emitScheduleNotificationRefresh()
+        if ((synced.title !== undefined && synced.title !== prev.title) || (synced.start_date !== undefined && synced.start_date !== prev.start_date)) {
+          const result = await supabase.functions.invoke('team-drive', { body: { action: 'sync-folder', teamId: prev.team_id, scheduleId: id } })
+          if (result.error) window.alert('일정은 저장됐지만 Drive 폴더 이동에 실패했어요. 일정 상세를 다시 열어 주세요.')
+        }
+      }
     }
   }, [])
 
@@ -118,6 +142,15 @@ export function useSchedules(teamId: string | null) {
     const prev = itemsRef.current
     setItems((cur) => cur.filter((s) => s.id !== id))
     if (supabase) {
+      const schedule = prev.find(s => s.id === id)
+      if (schedule) {
+        const result = await supabase.functions.invoke('team-drive', { body: { action: 'delete-schedule-files', teamId: schedule.team_id, scheduleId: id } })
+        if (result.error) {
+          setItems(prev)
+          window.alert('첨부파일 삭제에 실패했어요. 다시 시도해 주세요.')
+          return
+        }
+      }
       const { error } = await supabase.from('schedules').delete().eq('id', id)
       if (error) setItems(prev)
       else emitScheduleNotificationRefresh()

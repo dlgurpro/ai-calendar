@@ -55,7 +55,7 @@ export function CheckBox({
 }
 
 /** 체크박스를 보여줄 일정: 유형이 '할 일'인 라벨 */
-const STATUS_CHIP: Record<Status, { t: string; cls: string }> = {
+export const STATUS_CHIP: Record<Status, { t: string; cls: string }> = {
   todo: { t: '할', cls: 'bg-slate-200 text-slate-600 dark:bg-neutral-600 dark:text-neutral-200' },
   in_progress: { t: '진', cls: 'bg-blue-500 text-white' },
   done: { t: '완', cls: 'bg-brand-500 text-white' },

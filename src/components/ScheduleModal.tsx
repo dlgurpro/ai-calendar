@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
 import { Settings2 } from 'lucide-react'
 import { STATUS_LABEL, type Member, type NewSchedule, type Schedule, type Status } from '../lib/types'
 import { useLabels } from '../lib/labels'
 import { AssigneeSelect } from './AssigneeSelect'
 import { Comments } from './Comments'
+import { TeamDrive } from './TeamDrive'
 import { ConfirmDialog } from './ConfirmDialog'
+import { STATUS_CHIP } from './common'
 
 export type ModalTarget = { mode: 'edit'; schedule: Schedule; showComments?: boolean } | { mode: 'create'; draft: NewSchedule }
 
 interface Props {
+  teamId: string | null
   target: ModalTarget
   onClose: () => void
   onCreate: (d: NewSchedule) => void
@@ -79,8 +82,9 @@ function TimeFields({ label, value, onChange, invalid }: { label: string; value:
   </div>
 }
 
-export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members, readOnly = false, locked = false, meId = null }: Props) {
+export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onDelete, onManageLabels, members, readOnly = false, locked = false, meId = null }: Props) {
   const { labels } = useLabels()
+  const [categoryOpen, setCategoryOpen] = useState(false)
   const base: NewSchedule = target.mode === 'edit' ? target.schedule : target.draft
   const [f, setF] = useState<NewSchedule>({ ...base })
   const [assignees, setAssignees] = useState<string[]>(base.assignee_ids)
@@ -156,9 +160,9 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
         <fieldset disabled={readOnly || locked} className="m-0 min-w-0 space-y-3 border-0 p-0">
           <input autoFocus className={`${inputCls} text-base font-semibold`} placeholder="제목" value={f.title} onChange={(e) => set('title', e.target.value)} />
 
-          <div>
-            <p className="mb-1 text-xs text-slate-400">상태</p>
-            <div className="flex gap-1.5">
+          <div className="flex items-center gap-3 py-1">
+            <p className="shrink-0 text-xs text-slate-400">상태</p>
+            <div className="flex flex-wrap items-center gap-2">
               {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
                 <button
                   key={s}
@@ -167,8 +171,11 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
                     if (s !== 'todo' && !hasWho()) return askWho()
                     setF((p) => ({ ...p, status: s, is_completed: s === 'done' }))
                   }}
-                  className={`flex-1 rounded-lg py-2 text-xs font-semibold disabled:cursor-not-allowed ${locked && f.status !== s ? 'opacity-50 ' : ''}${f.status === s ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'}`}
+                  type="button"
+                  aria-pressed={f.status === s}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed ${f.status === s ? 'bg-slate-100 text-slate-800 ring-1 ring-slate-300 dark:bg-neutral-700 dark:text-neutral-100 dark:ring-neutral-500' : 'text-slate-400 hover:bg-slate-50 dark:hover:bg-neutral-700'}`}
                 >
+                  <span aria-hidden className={`rounded-[3px] px-1 text-[10px] font-bold leading-4 ${STATUS_CHIP[s].cls}`}>{STATUS_CHIP[s].t}</span>
                   {STATUS_LABEL[s]}
                 </button>
               ))}
@@ -176,34 +183,35 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
             {locked && !readOnly && <p className="mt-1.5 text-xs text-slate-400">일정 수정과 삭제는 담당자와 팀장만 할 수 있어요.</p>}
           </div>
 
-          <div>
-          <p className="mb-1 text-xs text-slate-400">일정 종류</p>
-          <div className="flex flex-wrap gap-1.5">
-            {labels.map((l) => (
-              <button
-                key={l.id}
-                onClick={() => {
-                  set('category', l.id)
-                  if (l.kind === 'leave' && !f.start_time) set('is_all_day', true)
-                }}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  f.category === l.id ? `${l.style.soft} ${l.style.text} ring-1 ${l.style.ring}` : 'bg-slate-50 text-slate-400 dark:bg-neutral-700'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${l.style.dot}`} />
-                {l.name}
+          <div className="flex items-center gap-3 border-y border-slate-100 py-2 dark:border-neutral-700">
+            <label htmlFor="schedule-category" className="shrink-0 text-xs text-slate-400">일정 종류</label>
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="relative flex min-w-0 items-center">
+                <span className={`pointer-events-none absolute left-2 h-2.5 w-2.5 rounded-full ${labels.find(l => l.id === f.category)?.style.dot ?? 'bg-slate-400'}`} />
+                <button type="button" id="schedule-category" aria-expanded={categoryOpen} onClick={() => setCategoryOpen(value => !value)}
+                  className="flex items-center gap-2 rounded-full py-2 pl-7 pr-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-neutral-100 dark:hover:bg-neutral-700">
+                  {labels.find(l => l.id === f.category)?.name ?? '종류 선택'}
+                  <ChevronDown size={15} className="text-slate-400" aria-hidden />
+                </button>
+              </div>
+              <button type="button" onClick={onManageLabels} aria-label="업무 종류 관리" title="업무 종류 관리" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-700">
+                <Settings2 size={15} />
               </button>
-            ))}
-            <button
-              onClick={onManageLabels}
-              aria-label="업무 종류 관리"
-              title="업무 종류 관리"
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800"
-            >
-              <Settings2 size={14} />
-            </button>
+            </div>
           </div>
-          </div>
+          {categoryOpen && !readOnly && !locked && <div className="rounded-2xl border border-slate-200 bg-white p-2 dark:border-neutral-600 dark:bg-neutral-800">
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1" role="group" aria-label="일정 종류 선택">
+              {labels.map(label => <button key={label.id} type="button" aria-pressed={f.category === label.id} onClick={() => {
+                set('category', label.id)
+                if (label.kind === 'leave' && !f.start_time) set('is_all_day', true)
+                setCategoryOpen(false)
+              }} className={`flex min-w-0 items-center gap-2 rounded-lg px-2 py-2.5 text-left text-xs font-semibold transition ${f.category === label.id ? label.style.text + ' ' + label.style.soft : 'text-slate-600 hover:bg-slate-50 dark:text-neutral-300 dark:hover:bg-neutral-700'}`}>
+                <span className={`h-2 w-2 shrink-0 rounded-full ${label.style.dot}`} />
+                <span className="min-w-0 flex-1 break-words">{label.name}</span>
+                {f.category === label.id && <Check size={12} className="shrink-0" />}
+              </button>)}
+            </div>
+          </div>}
 
           <div className="grid grid-cols-2 gap-2">
             <div className="text-xs text-slate-400">
@@ -249,6 +257,7 @@ export function ScheduleModal({ target, onClose, onCreate, onUpdate, onDelete, o
           <textarea className={`${inputCls} min-h-20 resize-none`} placeholder="메모" value={f.memo ?? ''} onChange={(e) => set('memo', e.target.value)} />
 
         </fieldset>
+        {target.mode === 'edit' && !readOnly && teamId && <TeamDrive teamId={teamId} admin={false} scheduleId={target.schedule.id} />}
         {target.mode === 'edit' && !readOnly && <Comments scheduleId={target.schedule.id} meId={meId} members={members} readOnly={readOnly} focus={target.showComments} />}
         {target.mode === 'create' && !readOnly && <p className="mt-4 text-xs text-slate-400">일정을 등록한 후 댓글을 달 수 있어요.</p>}
         </div>

@@ -1614,3 +1614,52 @@ create policy require_changed_password on storage.objects as restrictive for all
 -- 변경한 함수가 API 스키마 캐시에 반영되도록 알린다.
 notify pgrst, 'reload schema';
 commit;
+
+-- ---------------------------------------------------------------------
+-- Google Drive 팀 공용 저장소
+-- 실제 파일은 Google Drive에 저장하고 연결 정보와 파일 식별자만 관리한다.
+-- ---------------------------------------------------------------------
+-- Google Drive 인증 정보와 파일 목록은 서버 측 서비스 역할로만 접근한다.
+-- 브라우저에는 Edge Function이 팀원 권한을 확인한 뒤 필요한 정보만 전달한다.
+create table if not exists public.team_drive_connections (
+  team_id uuid primary key references public.teams(id) on delete cascade,
+  google_email text not null,
+  encrypted_refresh_token text not null,
+  connected_by uuid references auth.users(id) on delete set null,
+  connected_at timestamptz not null default now()
+);
+
+create table if not exists public.team_drive_oauth_states (
+  state_hash text primary key,
+  team_id uuid not null references public.teams(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+
+create table if not exists public.team_drive_files (
+  team_id uuid not null references public.teams(id) on delete cascade,
+  file_id text not null,
+  schedule_id uuid references public.schedules(id) on delete set null,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (team_id, file_id)
+);
+
+alter table public.team_drive_connections enable row level security;
+alter table public.team_drive_oauth_states enable row level security;
+alter table public.team_drive_files enable row level security;
+revoke all on public.team_drive_connections, public.team_drive_oauth_states, public.team_drive_files from public, anon, authenticated;
+grant select, insert, update, delete on public.team_drive_connections, public.team_drive_oauth_states, public.team_drive_files to service_role;
+
+-- 기존 Drive 파일은 일정 지정 없이 유지한다.
+alter table public.team_drive_files add column if not exists schedule_id uuid references public.schedules(id) on delete set null;
+
+-- 일정마다 Google Drive 폴더 ID를 보관한다.
+create table if not exists public.team_drive_schedule_folders (
+  schedule_id uuid primary key references public.schedules(id) on delete cascade,
+  team_id uuid not null references public.teams(id) on delete cascade,
+  folder_id text not null
+);
+alter table public.team_drive_schedule_folders enable row level security;
+revoke all on public.team_drive_schedule_folders from public, anon, authenticated;
+grant select, insert, update, delete on public.team_drive_schedule_folders to service_role;

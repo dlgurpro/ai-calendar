@@ -68,16 +68,17 @@ export function BoardView({ items, today, showAll, onShowAll, onOpen, onMove }: 
                 setDragId(null)
                 setOver(null)
               }}
-              className={`flex min-h-0 w-[180px] shrink-0 snap-center flex-col rounded-lg p-2 transition md:w-auto ${
+              className={`flex min-h-0 min-w-0 w-[180px] shrink-0 snap-center flex-col rounded-lg p-2 transition md:w-auto ${
                 isOver ? 'bg-brand-50 ring-2 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/50' : 'bg-slate-100/80 dark:bg-neutral-800/40'
               }`}
             >
-              <header className="flex items-center gap-1.5 px-2 pb-2.5 pt-1.5 text-[13px] text-slate-500 dark:text-neutral-400">
+              <header className="flex min-w-0 items-center gap-1.5 px-2 pb-2.5 pt-1.5 text-[13px] text-slate-500 dark:text-neutral-400">
                 {status === 'done' && <CheckCircle2 size={14} className="text-brand-500" />}
                 <h3 className="font-medium">{STATUS_LABEL[status]}</h3>
                 <span className="text-slate-400 dark:text-slate-500">{list.length}</span>
+                {status === 'done' && <span className="ml-auto min-w-0 text-right text-[10px] leading-tight text-slate-400">최근 30일 · 이전 일정은 검색</span>}
               </header>
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-0.5 pb-1">
+              <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-0.5 pb-1">
                 {list.length === 0 && dragId !== null && <p className="px-2 py-6 text-center text-xs text-slate-400">여기로 끌어다 놓으세요</p>}
                 {list.map((s) => (
                   <Card
@@ -139,9 +140,7 @@ function Card({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(s)}
-      className={`cursor-grab rounded-lg border-l-4 bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-neutral-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-neutral-700/60 ${
-        done ? 'border-brand-500' : 'border-transparent'
-      } ${dragging ? 'opacity-40' : ''}`}
+      className={`cursor-grab rounded-lg bg-white px-3 pb-2.5 pt-3 shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] transition hover:bg-slate-50 active:cursor-grabbing dark:bg-neutral-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07)] dark:hover:bg-neutral-700/60 ${dragging ? 'opacity-40' : ''}`}
     >
       <p className={`min-w-0 truncate text-[13px] leading-snug md:whitespace-normal md:overflow-visible md:text-[15px] ${done ? 'text-slate-400 dark:text-neutral-500' : 'text-slate-800 dark:text-neutral-100'}`}>{s.title}</p>
 

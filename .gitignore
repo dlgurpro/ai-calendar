@@ -11,3 +11,5 @@ dist
 
 # 새로 생기는 SQL 파일은 무시합니다. 이미 추적 중인 SQL 파일은 계속 추적됩니다.
 *.sql
+docs/login-security-guide.html
+docs/login-security-guide.html

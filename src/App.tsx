@@ -5,7 +5,7 @@ import { useLabelStore, useMembers, usePending, useSchedules, useTeamName, useMy
 import { LabelsProvider } from './lib/labels'
 import { AvatarsProvider } from './components/Assignees'
 import { AboutModal, CopyrightLine } from './components/AboutModal'
-import { addDays, addMonths, monthOf, parseDate, todayStr, weekOf } from './lib/dates'
+import { addDays, addMonths, monthOf, monthGrid, parseDate, todayStr, weekOf } from './lib/dates'
 import type { NewSchedule, Schedule, Status } from './lib/types'
 import { TopBar, type CatFilter, type View } from './components/TopBar'
 import { MonthView } from './components/MonthView'
@@ -51,7 +51,20 @@ const blank = (date: string): NewSchedule => ({
 
 /** guest: 로그인 없이 '둘러보기'로 들어온 상태. 보기만 되고 추가·수정·삭제·상태 변경은 모두 막힌다 */
 function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onSignOut?: () => void; guest?: boolean }) {
-  const { items: rawItems, loaded, add, update, remove } = useSchedules(teamId)
+  const today = todayStr()
+  const [cursor, setCursor] = useState(today)
+  const [selected, setSelected] = useState(today)
+  // 새로고침해도 보던 화면(월간·주간·칸반)이 유지되도록 이 탭에만 기억한다. 앱을 새로 열면 월간
+  const [view, setViewRaw] = useState<View>(() => {
+    const saved = sessionStorage.getItem('view')
+    return saved === 'week' || saved === 'board' ? saved : 'month'
+  })
+  /** 주간에서 끌어서 옮긴 시작일. null 이면 일요일 시작의 기본 주 */
+  const [freeStart, setFreeStart] = useState<string | null>(null)
+  const weekStart = freeStart ?? weekOf(cursor)[0]
+  const days = view === 'week' ? [weekStart, addDays(weekStart, 6)] : monthGrid(cursor).flat()
+  const { items: rawItems, loaded, add, update, remove } = useSchedules(teamId, days[0], days[days.length - 1], today, view === 'board')
+
   const members = useMembers(teamId, rawItems, guest)
   /** 담당자는 계정 id 로 저장하므로, 화면에 보일 이름은 팀원 목록에서 id 로 찾아 채운다 (이름을 바꿔도 따라 바뀐다) */
   const items = useMemo(() => {
@@ -89,7 +102,6 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   useEffect(() => {
     document.title = `${waiting ? `(${waiting}) ` : ''}${teamName ? `${teamName} · 팀 달력` : '팀 달력'}`
   }, [teamName, waiting])
-  const today = todayStr()
   // 오늘의 브리핑: 앱을 하루 처음 열면 자동으로 뜸. 닫으면 오늘은 다시 안 뜨고, '다시 보지 않기'로 자동 표시를 끌 수 있음
   const me = useMyName(teamId)
   const refreshTotp = useCallback(async () => {
@@ -124,15 +136,6 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     localStorage.setItem('briefing-seen', today)
     setBriefOpen(true)
   }, [loaded, me.ready, briefAuto, today])
-  const [cursor, setCursor] = useState(today)
-  const [selected, setSelected] = useState(today)
-  // 새로고침해도 보던 화면(월간·주간·칸반)이 유지되도록 이 탭에만 기억한다. 앱을 새로 열면 월간
-  const [view, setViewRaw] = useState<View>(() => {
-    const saved = sessionStorage.getItem('view')
-    return saved === 'week' || saved === 'board' ? saved : 'month'
-  })
-  /** 주간에서 끌어서 옮긴 시작일. null 이면 일요일 시작의 기본 주 */
-  const [freeStart, setFreeStart] = useState<string | null>(null)
   const setView = (v: View) => {
     setFreeStart(null)
     setViewRaw(v)
@@ -218,7 +221,6 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const create = (d: string) => (guest ? setNotice(GUEST_MSG) : setModal({ mode: 'create', draft: blank(d) }))
 
   /** 주간 화면의 시작일: 끌어서 옮겼으면 그 날짜, 아니면 cursor 가 속한 주의 일요일 */
-  const weekStart = freeStart ?? weekOf(cursor)[0]
   const shift = (dir: 1 | -1) => {
     if (view === 'week') {
       const next = addDays(weekStart, 7 * dir)
@@ -303,7 +305,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
           <div className="min-h-0 flex-1">
           {view === 'board' ? (
             <BoardView
-              items={filter === 'all' ? base : base}
+              items={base.filter(s => s.status !== 'done' || s.end_date >= addDays(today, -30))}
               today={today}
               showAll={boardAll || filter !== 'all'}
               onShowAll={setBoardAll}
@@ -374,6 +376,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
       {modal && (
         <ScheduleModal
+          teamId={teamId}
           key={modal.mode === 'edit' ? modal.schedule.id : 'new'}
           target={modal}
           onClose={() => setModal(null)}
@@ -429,7 +432,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => { setProfileOpen(false); void refreshTotp() }} />}
-      {inviteOpen && teamId && <InviteModal pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && teamId && <InviteModal teamId={teamId} pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>
