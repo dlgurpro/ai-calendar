@@ -136,7 +136,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
         role="dialog"
         aria-label="오늘의 브리핑"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(92dvh,640px)] w-full max-w-[450px] flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
+        className="flex h-[min(92dvh,640px)] w-full max-w-sm flex-col rounded-3xl bg-white shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600"
       >
         <div className="px-4 pb-1 pt-5 [@media(max-height:760px)]:pt-3">
           <div className="flex items-center gap-3">
@@ -173,7 +173,7 @@ export function BriefingModal({ items, today, me, meId, waiting, auto, onAuto, o
         </div>
 
         {/* key 로 탭마다 새로 그려서 스크롤이 맨 위에서 시작하게 함 */}
-        <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1 [@media(max-height:760px)]:pb-2">
+        <div key={tab} className="min-h-0 flex-1 no-scrollbar overflow-y-auto px-4 pb-4 pt-1 [@media(max-height:760px)]:pb-2">
           {waiting > 0 && (
             <button
               onClick={onOpenInvite}

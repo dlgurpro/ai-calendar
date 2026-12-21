@@ -7,7 +7,7 @@ export function GuestManagement({ kind, onClose }: { kind: Kind; onClose: () => 
   const field = 'w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-neutral-600'
   const button = 'rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50'
   return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-500/40 p-4 backdrop-blur-[2px] dark:bg-black/70" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-    <div role="dialog" aria-label={title} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-neutral-800">
+    <div role="dialog" aria-label={title} className="max-h-[90dvh] w-full max-w-sm no-scrollbar overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-neutral-800">
       <div className="mb-3 flex items-start justify-between"><h2 className="text-base font-bold">{title}</h2><button onClick={onClose} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800"><X size={18} /></button></div>
       <p className="mb-3 text-xs text-slate-400">둘러보기 · 예시 정보</p>
       <fieldset className="space-y-4">
@@ -33,7 +33,11 @@ export function GuestManagement({ kind, onClose }: { kind: Kind; onClose: () => 
           <div><label className="mb-1 block text-xs font-semibold text-slate-500">이름 (팀원에게 보이는 이름)</label><input className={field} defaultValue="홍길동" /><button disabled className={button + " mt-2 w-full text-sm"}>이름 저장</button></div>
           <div><label className="mb-1 block text-xs font-semibold text-slate-500">직급 (선택, 팀원에게 보여요)</label><input className={field} placeholder="예) 과장, 사회복지사" /><button disabled className={button + " mt-2 w-full text-sm"}>직급 저장</button></div>
           <h3 className="text-sm font-bold">비밀번호 변경</h3><input className={field} type="password" placeholder="새 비밀번호" /><button disabled className={button}>변경</button>
-          <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck size={18} />2단계 인증</h3><button disabled className={button}>설정</button>
+          <section className="mt-4 space-y-2 rounded-xl border border-orange-200 bg-orange-50/70 p-4 text-sm dark:border-orange-400/40 dark:bg-orange-500/10">
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 dark:text-neutral-100"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300"><ShieldCheck size={20} aria-hidden /></span>2단계 인증 <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">설정 권장</span></h3>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-neutral-300">안전한 로그인을 위해 인증기 앱을 등록해 주세요.</p>
+            <button type="button" disabled className="rounded-lg bg-orange-500 px-4 py-2 font-semibold text-white disabled:opacity-50">인증기 등록</button>
+          </section>
           <h3 className="text-sm font-bold">다른 팀으로 옮기기</h3><input className={field} placeholder="가입 코드" /><button disabled className={button}>팀 변경</button>
         </>}
       </fieldset>

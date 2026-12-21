@@ -303,7 +303,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
 
       <div className="flex min-h-0 flex-1">
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden" {...swipe}>
-          {!guest && <AutoStatusNote showTwoFactorPrompt={!!supabase && totpEnabled === false} onSetupTwoFactor={() => setProfileOpen(true)} />}
+          <AutoStatusNote showTwoFactorPrompt={guest || (!!supabase && totpEnabled === false)} onSetupTwoFactor={() => guest ? setGuestManagement('profile') : setProfileOpen(true)} />
           <div className="min-h-0 flex-1">
           {view === 'board' ? (
             <BoardView

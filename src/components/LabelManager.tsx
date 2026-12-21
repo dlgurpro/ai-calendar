@@ -39,7 +39,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl dark:bg-neutral-800 sm:max-w-sm sm:rounded-3xl"
       >
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
           <div>
@@ -51,7 +51,7 @@ export function LabelManager({ onClose, onAdd, onUpdate, onDelete, counts }: Pro
           </button>
         </div>
 
-        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
+        <ul className="min-h-0 flex-1 space-y-2 no-scrollbar overflow-y-auto px-5 py-3">
           {labels.map((l) => (
             <li key={l.id} className="rounded-xl border border-line p-2.5 dark:border-neutral-700">
               <div className="flex items-center gap-2">
