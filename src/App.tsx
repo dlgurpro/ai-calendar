@@ -262,7 +262,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     <DayList date={selected} today={today} items={visible} onOpen={open} onToggle={toggle} onCreate={create} sections={sections} />
   )
   const input = (cls = '') =>
-    guest ? null : <InputBar today={today} members={activeMembers} className={cls} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
+    <InputBar today={today} members={activeMembers} className={cls} disableSend={guest} onEdit={(d) => setModal({ mode: 'create', draft: d })} />
 
   return (
     <LabelsProvider labels={labels}>
@@ -340,9 +340,9 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         {isXl && (
           <aside className="flex w-80 shrink-0 flex-col border-l border-line dark:border-neutral-700">
             <div className="min-h-0 flex-1 overflow-y-auto">{dayList(true)}</div>
-            <div className="flex items-center gap-2 border-t border-line p-3 dark:border-neutral-700">
+            <div className="flex items-end gap-2 border-t border-line p-3 dark:border-neutral-700">
               {input('min-w-0 flex-1')}
-              {!guest && <CommentNotifications meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />}
+              <CommentNotifications guest={guest} meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />
             </div>
             <CopyrightLine className="border-t border-line dark:border-neutral-700" />
           </aside>
@@ -367,9 +367,9 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       {/* xl 미만: 하단 고정 입력 바 */}
       {!isXl && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-neutral-700 dark:bg-[#1C1C1E]/95 [@media(max-height:480px)]:inset-x-auto [@media(max-height:480px)]:right-2 [@media(max-height:480px)]:rounded-xl [@media(max-height:480px)]:border [@media(max-height:480px)]:p-1">
-          <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
+          <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
             {input('min-w-0 flex-1 [@media(max-height:480px)]:hidden')}
-            {!guest && <CommentNotifications meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />}
+            <CommentNotifications guest={guest} meId={me.id} teamId={teamId} members={members} items={items} onOpen={(schedule, showComments) => setModal({ mode: 'edit', schedule, showComments })} />
           </div>
           {/* 패널이 닫혀 있을 때 입력(마이크) 바 아래에 저작권·문의 이메일을 작게 보여준다 */}
           <CopyrightLine className="!px-0 !pb-0 !pt-1.5 [@media(max-height:480px)]:hidden" />

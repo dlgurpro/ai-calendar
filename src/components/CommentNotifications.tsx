@@ -8,7 +8,7 @@ type CommentRow = { id: string; read_at: string | null; created_at: string; sche
 type AssignmentRow = { id: string; read_at: string | null; created_at: string; schedule_id: string | null; schedule_title: string | null; schedule_summary: string | null; event_type: 'created' | 'updated' | 'deleted'; schedules: { title: string } | null }
 type Notification = { id: string; kind: 'comment' | 'assignment'; eventType?: 'created' | 'updated' | 'deleted'; read_at: string | null; created_at: string; scheduleId?: string; title: string; detail: string }
 
-export function CommentNotifications({ meId, teamId, members, items, onOpen }: { meId: string | null; teamId: string | null; members: Member[]; items: Schedule[]; onOpen: (s: Schedule, showComments: boolean) => void }) {
+export function CommentNotifications({ meId, teamId, members, items, onOpen, guest = false }: { meId: string | null; teamId: string | null; members: Member[]; items: Schedule[]; onOpen: (s: Schedule, showComments: boolean) => void; guest?: boolean }) {
   const [rows, setRows] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [open, setOpen] = useState(false)
@@ -18,7 +18,7 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
   const rootRef = useRef<HTMLDivElement>(null)
   const readingRef = useRef(new Set<string>())
   useEffect(() => {
-    if (!supabase || !meId || !teamId) { setRows([]); return }
+    if (guest || !supabase || !meId || !teamId) { setRows([]); return }
     const sb = supabase
     let alive = true
     let loading = false
@@ -94,7 +94,7 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('schedule-notifications-refresh', onScheduleRefresh)
     }
-  }, [meId, teamId, members, items])
+  }, [guest, meId, teamId, members, items])
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
@@ -108,9 +108,12 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
-  if (!supabase || !meId) return null
-  const all = rows
-  const unread = unreadCount
+  if (!guest && (!supabase || !meId)) return null
+  const all: Notification[] = guest ? ['팀 주간회의', '가정방문 상담'].flatMap((title, index) => {
+    const schedule = items.find((item) => item.title === title)
+    return schedule ? [{ id: `example-${index}`, kind: 'assignment' as const, eventType: 'created' as const, read_at: null, created_at: new Date().toISOString(), scheduleId: schedule.id, title: schedule.title, detail: '새 일정 담당자로 지정됐어요.' }] : []
+  }) : rows
+  const unread = guest ? all.filter((n) => !n.read_at).length : unreadCount
   const dayKey = (value: string | Date) => {
     const date = typeof value === 'string' ? new Date(value) : value
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -125,6 +128,11 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
     groups.set(key, [...(groups.get(key) ?? []), n])
   }
   const choose = async (n: Notification) => {
+    if (guest) {
+      const schedule = items.find((item) => item.id === n.scheduleId)
+      if (schedule) { setOpen(false); onOpen(schedule, false) }
+      return
+    }
     if (!n.read_at) {
       const key = `${n.kind}:${n.id}`
       if (readingRef.current.has(key)) return
@@ -156,7 +164,7 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
     setRows((old) => old.filter((n) => !n.read_at))
     setReadCount(0)
   }
-  return <div ref={rootRef} className="relative shrink-0">
+  return <div ref={rootRef} className="relative mb-[5px] shrink-0 [@media(max-height:480px)]:mb-0">
     <button type="button" aria-label={`알림${unread ? ` ${unread}개` : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} className={`relative grid h-10 w-10 place-items-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${open ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600'}`}>
       <Bell aria-hidden="true" size={20} strokeWidth={1.8} />
       {unread > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:ring-neutral-800">{unread > 999 ? '999+' : unread}</span>}
@@ -169,8 +177,9 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen }: {
           <button type="button" aria-label="알림 닫기" onClick={() => setOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-700"><X size={17} /></button>
         </div>
       </div>
+      {guest && <p className="px-4 pt-3 text-xs text-slate-400">둘러보기용 예시 알림입니다.</p>}
       {error && <p role="alert" className="mx-3 mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs leading-relaxed text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
-      {!all.length && !error && <p className="px-4 py-8 text-center text-sm text-slate-400">새 알림이 없어요.</p>}
+      {!all.length && !error && <p className="px-4 py-8 text-center text-sm text-slate-400">{guest ? '로그인하면 알림을 확인할 수 있어요.' : '새 알림이 없어요.'}</p>}
       <div className="min-h-0 space-y-2 overflow-y-auto px-2 pb-2 before:sticky before:top-0 before:z-20 before:block before:h-2 before:bg-white before:content-[''] dark:before:bg-neutral-800">{[...groups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([day, notifications]) => {
         const dayUnread = notifications.filter((n) => !n.read_at).length
         const orderedNotifications = [...notifications].sort((a, b) => Number(!!a.read_at) - Number(!!b.read_at) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime())

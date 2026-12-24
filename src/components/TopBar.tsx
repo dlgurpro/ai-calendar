@@ -144,13 +144,15 @@ export function TopBar(p: Props) {
         {p.me && <MeBadge me={p.me} className="mr-1 hidden sm:flex" />}
         <button
           onClick={() => p.onHideDone(!p.hideDone)}
+          aria-label={p.hideDone ? '완료된 일정 다시 보기' : '완료된 일정 숨기기'}
+          aria-pressed={p.hideDone}
           data-tip={p.hideDone ? '완료된 일정 다시 보기' : '완료된 일정 숨기기'}
-          className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition ${
+          className={`flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold transition ${
             p.hideDone ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-100 text-slate-500 dark:bg-neutral-800'
           }`}
         >
-          <EyeOff size={13} />
-          <span className="hidden sm:inline">완료 숨기기</span>
+          <EyeOff size={14} />
+          <span>{p.hideDone ? '완료표시' : '완료숨김'}</span>
         </button>
         {/* 검색: 버튼 자리는 그대로 두고, 입력창은 그 위에 겹쳐 왼쪽으로 펼침 (다른 아이콘이 밀리거나 줄바꿈되지 않게) */}
         <div className="relative h-7 w-7 shrink-0">

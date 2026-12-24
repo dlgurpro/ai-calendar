@@ -16,9 +16,10 @@ interface Props {
   /** 팀원 목록: 문장에 이름이 나오면 그 팀원을 담당자(계정 id)로 지정 */
   members?: Member[]
   className?: string
+  disableSend?: boolean
 }
 
-export function InputBar({ today, onEdit, members = [], className = '' }: Props) {
+export function InputBar({ today, onEdit, members = [], className = '', disableSend = false }: Props) {
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
   const [showSpeechNotice, setShowSpeechNotice] = useState(false)
@@ -92,7 +93,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
   }
 
   const submit = () => {
-    if (!parsed) return
+    if (!parsed || disableSend) return
     stopMic() // 전송하면 마이크도 같이 끔 (stop 후 늦게 도착하는 인식 결과가 입력창에 다시 들어오지 않게 abort)
     recRef.current?.abort?.()
     // 읽어 낸 이름을 팀원 id 로 바꾼다 (팀원 목록에 없는 이름은 담당자로 지정할 수 없어 뺀다)
@@ -146,7 +147,7 @@ export function InputBar({ today, onEdit, members = [], className = '' }: Props)
         </button>
         <button
           onClick={submit}
-          disabled={!parsed}
+          disabled={!parsed || disableSend}
           aria-label="보내기" title="보내면 상세 창에서 확인하고 등록해요"
           className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500 text-white enabled:hover:bg-brand-600 disabled:opacity-40"
         >
