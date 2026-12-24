@@ -14,7 +14,7 @@ export interface ParsedInput {
 const WEEKDAY: Record<string, number> = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 }
 const REL: Record<string, number> = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }
 const DOW = '[일월화수목금토]'
-const WEEK_PREFIX = '다음\\s*주|이번\\s*주|담주|차주'
+const WEEK_PREFIX = '다다음\\s*주|다음\\s*주|이번\\s*주|담주|차주'
 const TITLES = '팀장|주임|과장|대리|부장|센터장|선생|사원|차장|실장'
 const STRONG_DEADLINE = /마감|제출|기한/
 
@@ -87,6 +87,9 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   const spokenHours: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, '열한': 11, '열두': 12 }
   text = text.replace(/(?<![가-힣])(열두|열한|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시(?!간)/g, (_, n: string) => `${spokenHours[n]}시`)
   text = text.replace(/(하루|이틀|사흘|나흘)\s*(?=동안|간)/g, (_, n: string) => `${({ 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4 } as Record<string, number>)[n]}일 `)
+  text = text.replace(/내일\s*모레/g, '모레')
+  // "2~4시", "오후 2-4시" → "2시~4시"
+  text = text.replace(/(?<![\d:/.월])(\d{1,2})\s*([~∼–-])\s*(\d{1,2})\s*시(?!간)/g, '$1시$2$3시')
   // 담당자를 정정하면 마지막으로 말한 이름만 사용한다.
   text = text.replace(/담당(?:자)?\s*(?:은|는|이|가)?\s*[가-힣A-Za-z0-9]+(?:으로|로)?[\s\S]*?아니다\s*담당(?:자)?\s*(?:은|는|이|가)?\s*([가-힣A-Za-z0-9]+?)(?:으로|로)?\s*(?:해\s*(?:줘|주세요))(?=\s|[.!?]|$)/, '담당자는 $1 ')
   // 시작·종료 역할이 명시된 시각은 말한 순서와 관계없이 짝짓는다.
@@ -114,45 +117,47 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   let m: RegExpMatchArray | null
 
   // ---- 날짜 ----
+  /** 실제로 있는 날짜만 돌려준다 (2월 30일, 13월 1일 → null) */
+  const valid = (y: number, mo: number, d: number) => {
+    const c = new Date(y, mo - 1, d)
+    return c.getFullYear() === y && c.getMonth() === mo - 1 && c.getDate() === d ? fmt(c) : null
+  }
   const monthDay = (mo: number, d: number) => {
-    let y = year
     // 이미 한참 지난 날짜(2개월 이상 전)면 내년으로 간주
-    const cand = new Date(y, mo - 1, d)
-    if (cand.getTime() < todayDate.getTime() - 60 * 86400000) y += 1
-    return `${y}-${pad(mo)}-${pad(d)}`
+    const past = new Date(year, mo - 1, d).getTime() < todayDate.getTime() - 60 * 86400000
+    return valid(past ? year + 1 : year, mo, d)
   }
   /** 종료일의 월/일로 날짜 만들기. 시작일보다 앞서면 다음 해로 넘김 (예: 12/28~1/3) */
-  const endFrom = (s: string, mo: number, d: number) => {
+  const endFrom = (s: string | null, mo: number, d: number) => {
+    if (!s) return null
     const y = Number(s.slice(0, 4))
-    const e = `${y}-${pad(mo)}-${pad(d)}`
-    return e < s ? `${y + 1}-${pad(mo)}-${pad(d)}` : e
+    const e = valid(y, mo, d)
+    return e && e < s ? valid(y + 1, mo, d) : e
   }
   /** 요일 → 날짜. 접두("다음 주")가 있으면 그 주의 요일, 없으면 오늘을 포함해 가장 가까운 그 요일 */
   const weekdayDate = (prefix: string | undefined, dow: string) => {
     const target = WEEKDAY[dow]
     if (!prefix) return addDays(today, (target - todayDate.getDay() + 7) % 7)
-    const weekShift = /이번/.test(prefix) ? 0 : 7
+    const weekShift = /이번/.test(prefix) ? 0 : /다다음/.test(prefix) ? 14 : 7
     const mondayOffset = -((todayDate.getDay() + 6) % 7) // 이번 주 월요일
     return addDays(today, mondayOffset + weekShift + ((target + 6) % 7))
   }
 
   const RANGE_KO = /(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:부터|~|∼|–|-|에서)\s*(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일?\s*(?:까지)?/
   const RANGE_SLASH = /(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:부터|~|∼|–|-)\s*(?:(\d{1,2})\s*\/\s*)?(\d{1,2})(?![\d:])\s*(?:까지)?/
-  const DURATION = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:부터)?\s*(\d{1,2})\s*일\s*(?:간|동안)/ // "1월 1일부터 3일간"
-  const REL_DUR = /(오늘|내일|모레|글피)\s*부터\s*(\d{1,2})\s*일\s*(?:간|동안)/ // "내일부터 3일간"
   const REL_RANGE = /(오늘|내일|모레|글피)\s*부터\s*(오늘|내일|모레|글피)\s*까지/
   const WD_RANGE = new RegExp(`(${WEEK_PREFIX})?\\s*(${DOW})요일\\s*(?:부터|~|∼|–|-)\\s*(?:(${WEEK_PREFIX})\\s*)?(${DOW})요일\\s*(?:까지)?`)
   const AFTER = /(?:(\d{1,2})\s*(일|주)|(일주일))\s*(?:후|뒤)/ // "3일 후", "2주 뒤", "일주일 후"
 
+  // 기간("3일간", "2박 3일")은 날짜보다 먼저 떼어 낸다. "3일"을 날짜로 읽지 않게.
+  let days = 0
+  const DURATION = /(?<![\d월])\s*(?:\d{1,2}\s*박\s*(\d{1,2})\s*일(?:\s*(?:간|동안))?|(?<!\d)(\d{1,2})\s*일\s*(?:간(?!담)|동안|연속))/
   if ((m = text.match(DURATION))) {
-    start = monthDay(+m[1], +m[2])
-    end = addDays(start, Math.max(0, +m[3] - 1))
+    days = +(m[1] ?? m[2])
     text = text.replace(m[0], ' ')
-  } else if ((m = text.match(REL_DUR))) {
-    start = addDays(today, REL[m[1]])
-    end = addDays(start, Math.max(0, +m[2] - 1))
-    text = text.replace(m[0], ' ')
-  } else if ((m = text.match(REL_RANGE))) {
+  }
+
+  if ((m = text.match(REL_RANGE))) {
     start = addDays(today, REL[m[1]])
     end = addDays(today, REL[m[2]])
     text = text.replace(m[0], ' ')
@@ -163,27 +168,35 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   } else if ((m = text.match(RANGE_KO))) {
     start = monthDay(+m[1], +m[2])
     end = endFrom(start, m[3] ? +m[3] : +m[1], +m[4])
-    text = text.replace(m[0], ' ')
+    if (start) text = text.replace(m[0], ' ')
   } else if ((m = text.match(RANGE_SLASH))) {
     start = monthDay(+m[1], +m[2])
     end = endFrom(start, m[3] ? +m[3] : +m[1], +m[4])
-    text = text.replace(m[0], ' ')
-  } else if ((m = text.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/))) {
-    start = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`
-    cut(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+    if (start) text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/(\d{4})\s*(?:년\s*|[-./])(\d{1,2})\s*(?:월\s*|[-./])(\d{1,2})(?:\s*일)?/))) {
+    start = valid(+m[1], +m[2], +m[3])
+    if (start) text = text.replace(m[0], ' ')
   } else if ((m = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/))) {
     start = monthDay(+m[1], +m[2])
-    cut(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/)
-  } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:])/))) {
+    if (start) text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:]|\s*분기)/))) {
     start = monthDay(+m[1], +m[2])
-    cut(/(?<![\d:])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:])/)
+    if (start) text = text.replace(m[0], ' ')
   } else if ((m = text.match(/(다음\s*달|담달|이번\s*달)\s*(\d{1,2})\s*일/))) {
-    const d = new Date(year, todayDate.getMonth() + (/이번/.test(m[1]) ? 0 : 1), +m[2])
-    start = fmt(d)
-    cut(/(다음\s*달|담달|이번\s*달)\s*(\d{1,2})\s*일/)
-  } else if ((m = text.match(/이번\s*달\s*말|월말/))) {
-    start = fmt(new Date(year, todayDate.getMonth() + 1, 0))
-    cut(/이번\s*달\s*말|월말/)
+    const base = new Date(year, todayDate.getMonth() + (/이번/.test(m[1]) ? 0 : 1), 1)
+    start = valid(base.getFullYear(), base.getMonth() + 1, +m[2])
+    if (start) text = text.replace(m[0], ' ')
+  } else if ((m = text.match(/(?:(\d{1,2})\s*월|(다음\s*달|담달)|이번\s*달)\s*말(?=\s|까지|에|[.,]|$)|(?<![\d가-힣])월말/))) {
+    let mo = todayDate.getMonth() + (m[2] ? 1 : 0)
+    let y = year
+    if (m[1]) {
+      mo = +m[1] - 1
+      if (mo < todayDate.getMonth() - 1) y += 1
+    }
+    if (mo >= 0 && mo <= 12) {
+      start = fmt(new Date(y, mo + 1, 0))
+      text = text.replace(m[0], ' ')
+    }
   } else if ((m = text.match(AFTER))) {
     start = addDays(today, m[3] ? 7 : +m[1] * (m[2] === '주' ? 7 : 1))
     text = text.replace(m[0], ' ')
@@ -198,12 +211,16 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     cut(/(오늘|내일|모레|글피)/)
   } else if ((m = text.match(/(?<![\d:])(\d{1,2})\s*일(?=\s|에|은|는|부터|까지|$)/))) {
     // "24일 ..." (이번 달, 지났으면 다음 달)
-    const d = new Date(year, todayDate.getMonth(), +m[1])
-    if (d.getTime() < todayDate.getTime()) d.setMonth(d.getMonth() + 1)
-    start = fmt(d)
-    cut(/(?<![\d:])(\d{1,2})\s*일(?=\s|에|은|는|부터|까지|$)/)
+    // 그 날짜가 없는 달은 건너뛴다 (2월에 "31일" → 3월 31일)
+    for (let i = 0; i < 4 && !start; i++) {
+      const base = new Date(year, todayDate.getMonth() + i, 1)
+      const c = valid(base.getFullYear(), base.getMonth() + 1, +m[1])
+      if (c && c >= today) start = c
+    }
+    if (start) text = text.replace(m[0], ' ')
   }
   const hasDate = start !== null
+  if (days > 0) end = addDays(start ?? today, days - 1)
   // 날짜를 이미 읽었다면 "1월 2일 토요일"처럼 덧붙은 요일은 제목에서 뺀다
   if (hasDate) cut(new RegExp(`(?<![가-힣])${DOW}요일`, 'g'))
 
@@ -213,8 +230,9 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   let time: string | null = null
   let endTime: string | null = null
   const AP = '오전|오후|아침|저녁|밤|새벽|낮'
-  const apOf = (w?: string) => (!w ? undefined : /오전|아침|새벽/.test(w) ? '오전' : '오후')
+  const apOf = (w?: string) => (!w ? undefined : /오전|아침|새벽/.test(w) ? '오전' : w === '밤' ? '밤' : '오후')
   const hm = (h: number, min: number, ampm?: string) => {
+    if (ampm === '밤') h = h === 12 ? 0 : h >= 5 && h < 12 ? h + 12 : h
     if (ampm === '오후' && h < 12) h += 12
     if (ampm === '오전' && h === 12) h = 0
     if (!ampm && h >= 1 && h <= 6) h += 12 // "2시" → 오후로 추정
@@ -223,7 +241,9 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   const SEP = '(?:~|∼|–|-|부터)'
   const KO_T = `(?<![\\d])(?:(${AP})\\s*)?([01]?\\d|2[0-3])\\s*시(?!간)\\s*(?:([0-5]?\\d)\\s*분|(반))?`
   const T_RANGE_KO = new RegExp(`${KO_T}\\s*${SEP}\\s*(?:(${AP})\\s*)?(\\d{1,2})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?\\s*(?:까지)?`)
-  const T_RANGE_COLON = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)\s*(?:~|∼|–|-|부터)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])\s*(?:까지)?/
+  const T_RANGE_COLON = new RegExp(`(?:(${AP})\\s*)?(?<![\\d:])([01]?\\d|2[0-3]):([0-5]\\d)\\s*${SEP}\\s*(?:(${AP})\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])\\s*(?:까지)?`)
+  /** 콜론 시각: 오전/오후를 말했으면 따르고, 없으면 24시간제 그대로 */
+  const colon = (h: string, min: string, ap?: string) => (ap ? hm(+h, +min, ap) : `${pad(+h)}:${min}`)
   const T_ONE_KO = new RegExp(KO_T)
   // 시작과 종료 시각을 별도 문장으로 말한 경우만 종료 시각을 따로 읽는다.
   text = text.replace(/((?:종료|끝나는|끝날)\s*(?:시간)?\s*(?:은|는|이|가|:)?\s*)정오/g, '$112시')
@@ -240,8 +260,8 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     if (!m[5] && endTime <= time) endTime = hm(eh, emin, '오후')
     text = text.replace(m[0], ' ')
   } else if ((m = text.match(T_RANGE_COLON))) {
-    time = `${pad(+m[1])}:${m[2]}`
-    endTime = `${pad(+m[3])}:${m[4]}`
+    time = colon(m[2], m[3], apOf(m[1]))
+    endTime = colon(m[5], m[6], apOf(m[4]) ?? apOf(m[1]))
     text = text.replace(m[0], ' ')
   } else if ((m = text.match(T_ONE_KO))) {
     const value = hm(+m[2], m[4] ? 30 : m[3] ? +m[3] : 0, apOf(m[1]))
@@ -253,8 +273,8 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
       time = value
       text = text.replace(m[0], ' ')
     }
-  } else if ((m = text.match(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/))) {
-    time = `${pad(+m[1])}:${m[2]}`
+  } else if ((m = text.match(new RegExp(`(?:(${AP})\\s*)?(?<![\\d:])([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])`)))) {
+    time = colon(m[2], m[3], apOf(m[1]))
     text = text.replace(m[0], ' ')
   } else if ((m = text.match(/정오/))) {
     time = '12:00'
@@ -290,11 +310,15 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
 
   // ---- 담당자: "이혁 팀장님", "정은님", "정민 연차", "채연/한재원 연차" ----
   const assignee_names: string[] = []
-  const NOT_NAME = /(까지|부터|에서|으로|동안|내일|오늘|모레|다음|이번|오전|오후|처리|요일|일정)/
+  const NOT_NAME = /(까지|부터|에서|으로|동안|내일|오늘|모레|다음|이번|오전|오후|처리|요일|일정|고객|전체)/
   const ONLY_TITLE = new RegExp(`^(?:${TITLES})$`)
   const stripTitle = (n: string) => {
     const t = n.replace(new RegExp(`(?:${TITLES})$`), '')
     return t.length >= 2 ? t : n
+  }
+  // "정민씨", "정민이" → 팀원 이름 "정민"
+  for (const m of members) {
+    if (m.length >= 2) text = text.replace(new RegExp(`(?<![가-힣])${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:씨|이)(?![가-힣])`, 'g'), m)
   }
   // "담당자는 홍길동", "담당 홍길동", "홍길동 담당" 처럼 담당자를 직접 말한 경우를 가장 먼저 읽는다
   const NAMES = `((?:[가-힣A-Za-z0-9]{2,20}\\s*[,/·&、]\\s*)*[가-힣A-Za-z0-9]{2,20})`
@@ -316,7 +340,7 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
     const b = text.match(new RegExp(`((?:[가-힣]{2,4}\\s*[,/·&、]\\s*)*[가-힣]{2,4})\\s*(?:${TITLES})?님?\\s*(?:은|는|이|가)?\\s*(?:연차|휴가|반차|시간차)`))
     if (b) {
       for (const n of b[1].split(/\s*[,/·&、]\s*/)) {
-        if (n && !NOT_NAME.test(n) && !ONLY_TITLE.test(n)) assignee_names.push(stripTitle(n))
+        if (n && !NOT_NAME.test(n) && !ONLY_TITLE.test(n)) assignee_names.push(stripTitle(n).replace(/씨$/, ''))
       }
     }
   }
@@ -324,7 +348,7 @@ export function parseInput(raw: string, today = todayStr(), labels: Label[] = DE
   // 문장에 팀원 이름이 그대로 나오면 담당자로 ("이혁 임정민 두 사람" 처럼 구분자 없이 여럿 말해도 인식)
   for (const m of members) {
     if (m.length < 2 || assignee_names.includes(m)) continue
-    const re = new RegExp(`(?<![가-힣])${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:${TITLES})?님?(?:은|는|이|가|과|와|도|를|을|의|랑)?(?![가-힣])`)
+    const re = new RegExp(`(?<![가-힣])${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:${TITLES})?(?:님|씨)?(?:이)?(?:은|는|이|가|과|와|도|를|을|의|랑)?(?![가-힣])`)
     const hit = text.match(re)
     if (hit) {
       assignee_names.push(m)
