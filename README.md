@@ -9,12 +9,48 @@ npm run dev
 ```
 `.env`에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`가 없으면 **Mock 모드**(localStorage)로 동작합니다.
 
-## Supabase 연결
-1. `supabase/schema.sql`을 SQL Editor에서 실행 (RLS, Realtime, `status`↔`is_completed` 동기화 트리거, 업무 종류 `labels` 테이블 포함). 스키마가 바뀌면 다시 실행하세요.
-2. `.env.example`을 `.env`로 복사해 값 입력
-3. Supabase 의 Authentication → Email 에서 "Confirm email" 을 끈다(확인 메일을 보내지 않음). 앱에서 맨 처음 가입한 사람이 팀장이 되어 팀을 만들고, 이후 가입한 팀원은 팀장이 승인해야 사용할 수 있다
+## 새 DB 설치 방법
 
-기존 팀에 댓글·담당자 알림 기능을 추가하려면 Supabase SQL Editor에서 `supabase/migrations/20261220_schedule_comments.sql`을 실행하세요. 기존 데이터를 보존하는 추가 마이그레이션입니다. 댓글과 알림은 앱이 열려 있을 때 최대 약 15초 간격으로 새로고침됩니다. 기기 푸시 알림은 지원하지 않습니다.
+새 Supabase 프로젝트에 처음 설치할 때 아래 순서대로 합니다.
+
+> ⚠️ `supabase/schema.sql`은 **실행할 때마다 테이블을 모두 지우고 다시 만듭니다.** 쓰고 있는 DB에는 실행하지 마세요.
+
+### 1. DB 만들기
+SQL Editor에 `supabase/schema.sql` 전체를 붙여 넣고 실행합니다. 테이블, 함수, 트리거, 권한 정책, Realtime, 사진 저장 공간이 한 번에 만들어집니다. 둘러보기 화면에 내용이 필요하면 이어서 `supabase/seed-browse.sql`을 실행합니다.
+
+### 2. 대시보드 설정 (SQL로는 안 되는 것)
+- **이메일 확인 끄기:** Authentication → Sign In / Providers → Email에서 `Confirm email`을 끕니다.
+- **가입 훅 연결:** Authentication → Hooks → `Before User Created`에서 `hook_before_user_created`를 고릅니다. 가입 코드가 틀리면 계정이 만들어지지 않습니다.
+- **2단계 인증:** Authentication의 Multi-Factor 설정에서 TOTP가 켜져 있는지 확인합니다.
+- **보안 인증(Turnstile):** Cloudflare에서 Turnstile 위젯을 만들고, Authentication → Attack Protection에서 CAPTCHA를 Turnstile로 켠 뒤 Secret Key를 넣습니다. Site Key는 3번에서 씁니다.
+
+### 3. 앱 환경변수
+`.env.example`을 `.env`로 복사해 새 프로젝트의 값을 넣습니다. 배포 환경의 빌드 변수도 같이 바꿉니다.
+
+| 이름 | 값 |
+|---|---|
+| `VITE_SUPABASE_URL` | 프로젝트 URL |
+| `VITE_SUPABASE_ANON_KEY` | anon(publishable) 키 |
+| `VITE_TURNSTILE_SITE_KEY` | Turnstile Site Key. **비어 있으면 로그인할 수 없습니다** |
+
+### 4. 최고 운영자 등록
+1. 앱에서 가입합니다. 운영자가 한 명도 없을 때는 가입 코드 칸에 아무 값이나 넣으면 됩니다.
+2. SQL Editor에서 한 번 실행합니다.
+   ```sql
+   insert into public.app_admins (user_id, is_root)
+   select id, true from auth.users where email = '최고운영자@이메일';
+   ```
+3. 앱을 새로고침하면 운영자 화면이 나옵니다.
+
+### 5. 팀 만들기
+운영자 화면의 '새 팀 만들기'로 팀을 만들고, 가입 코드를 팀장이 될 사람에게 알려 줍니다. **그 코드로 처음 가입한 사람이 팀장**이 됩니다. 이후 팀원은 팀장이나 팀장직무대행이 승인해야 사용할 수 있습니다.
+
+### 6. Drive 연동 (선택)
+팀 공용 Drive를 쓰면 `team-drive` 함수를 배포하고 Secrets를 넣습니다. Google 콜백을 받아야 해서 JWT 검증을 끕니다(로그인 확인은 함수 안에서 합니다).
+```bash
+npx supabase functions deploy team-drive --no-verify-jwt --project-ref <프로젝트 ref>
+```
+Secrets와 Google OAuth 설정은 아래 [Google Drive 팀 연결 운영](#google-drive-팀-연결-운영)을 보세요. 리디렉션 URI는 `https://<프로젝트 ref>.supabase.co/functions/v1/team-drive`입니다.
 
 ## 기능
 - 월간 / 주간 / **보드(칸반)** 뷰, 연속 막대·컬러 점, 완료 체크, 카테고리 필터, 다크모드
@@ -30,7 +66,7 @@ npm run test:parser   # 자연어 파서 (scripts/parser-cases.ts)
 ```
 
 ## 배포
-GitHub → Cloudflare Pages (빌드: `npm run build`, 출력: `dist`)
+Cloudflare Workers 정적 배포 (빌드: `npm run build`, 설정: `wrangler.jsonc`, 출력: `dist`)
 # Google Drive 팀 연결 운영
 
 팀 공용 Drive 연결은 `team-drive` Supabase Edge Function과 `team_drive_*` 테이블을 사용한다. 기존 이메일 로그인 계정으로 팀원 권한을 확인하며 팀장·팀장직무대행이 Google 계정을 연결한다. 현재 파일당 업로드 제한은 3MB이며 큰 JPEG·PNG·WebP 이미지는 자동 축소한다.
