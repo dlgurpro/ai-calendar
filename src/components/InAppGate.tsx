@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ExternalLink, Copy, Check } from 'lucide-react'
 import { detectInApp, escapeUrl } from '../lib/inapp'
 
@@ -14,15 +14,25 @@ export function InAppGate({ children }: { children: ReactNode }) {
   )
   const target = useMemo(() => (app ? escapeUrl(app, window.location.href) : null), [app])
   // 이미 한 번 시도했는데도 여기 있으면 자동 전환이 안 되는 환경
-  const [failed] = useState(() => {
+  const [failed, setFailed] = useState(() => {
     if (!app || !target) return !!app
-    if (sessionStorage.getItem(TRIED)) return true
-    sessionStorage.setItem(TRIED, '1')
+    try {
+      if (sessionStorage.getItem(TRIED)) return true
+      sessionStorage.setItem(TRIED, '1')
+    } catch {
+      return true // 저장이 막힌 환경에서는 자동 전환을 반복하지 않도록 바로 안내한다
+    }
     window.location.replace(target)
     return false
   })
   const [skipped, setSkipped] = useState(false)
   const [copied, setCopied] = useState(false)
+  // 자동 전환이 조용히 실패해도 '여는 중…'에 머물지 않게 안내로 바꾼다
+  useEffect(() => {
+    if (!app || failed) return
+    const t = setTimeout(() => setFailed(true), 2500)
+    return () => clearTimeout(t)
+  }, [app, failed])
 
   if (!app || skipped) return <>{children}</>
   // 첫 시도 중에는 앱 화면을 그리지 않고 잠깐 안내만 보여준다

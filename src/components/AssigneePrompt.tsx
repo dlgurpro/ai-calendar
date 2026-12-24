@@ -19,7 +19,7 @@ export function AssigneePrompt({ schedule, status, members, onConfirm, onClose }
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-500/40 dark:bg-black/70 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600 sm:max-w-sm sm:rounded-3xl">
+      <div onMouseDown={(e) => e.stopPropagation()} className="no-scrollbar max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-neutral-800 dark:ring-1 dark:ring-neutral-600 sm:max-w-sm sm:rounded-3xl">
         <div className="mb-1 flex items-start justify-between gap-3">
           <h2 className="text-base font-bold">담당자를 정해 주세요</h2>
           <button onClick={onClose} aria-label="닫기" className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800">
@@ -31,7 +31,7 @@ export function AssigneePrompt({ schedule, status, members, onConfirm, onClose }
         </p>
 
         <div className="mt-4">
-          <AssigneeSelect members={members} value={ids} onChange={setIds} />
+          <AssigneeSelect inline members={members} value={ids} onChange={setIds} />
         </div>
 
         <div className="mt-5 flex gap-2">

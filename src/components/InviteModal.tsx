@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, KeyRound, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Pending } from '../lib/store'
@@ -8,9 +8,11 @@ import { ConfirmDialog } from './ConfirmDialog'
 interface Props {
   teamId: string
   pending: Pending[]
-  /** 팀장: 역할 변경·팀장 넘기기·비밀번호 초기화 가능 */
+  /** 팀장 권한(팀장·팀장직무대행): 역할 변경·퇴사 처리·비밀번호 초기화 가능 */
   owner: boolean
-  /** 팀장 또는 관리자: 가입 신청 승인·거절 가능 */
+  /** 팀장 본인: 팀장 넘기기 가능 */
+  chief: boolean
+  /** 팀장 또는 팀장직무대행: 가입 신청 승인·거절 가능 */
   canApprove: boolean
   /** 지금 팀 이름과, 팀장이 바꿨을 때 화면에 반영하는 함수 */
   teamName: string | null
@@ -31,10 +33,19 @@ const tempPassword = () => {
   return [...buf].map((n) => chars[n % chars.length]).join('')
 }
 
-const copyText = async (t: string) => navigator.clipboard.writeText(t)
+/** 복사에 성공했는지 돌려준다. 막혀 있으면 직접 복사하라고 알린다 */
+const copyText = async (t: string) => {
+  try {
+    await navigator.clipboard.writeText(t)
+    return true
+  } catch {
+    window.alert('복사하지 못했어요. 글자를 길게 눌러 직접 복사해 주세요.')
+    return false
+  }
+}
 
-/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절(팀장·관리자), 관리자 지정·팀장 넘기기·팀원 비밀번호 초기화(팀장만). Supabase 모드 전용 */
-export function InviteModal({ teamId, pending, owner, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
+/** 팀원 관리: 홈페이지 주소 복사, 가입 신청 승인·거절·팀장직무대행 지정·팀원 비밀번호 초기화(팀장·팀장직무대행), 팀장 넘기기(팀장만). Supabase 모드 전용 */
+export function InviteModal({ teamId, pending, owner, chief, canApprove, teamName, onTeamRenamed, onChanged, onApprove, onReject, onClose }: Props) {
   const [copied, setCopied] = useState(false)
   const [membersVersion, setMembersVersion] = useState(0)
   const membersChanged = () => {
@@ -52,12 +63,12 @@ export function InviteModal({ teamId, pending, owner, canApprove, teamName, onTe
             <X size={18} />
           </button>
         </div>
-        <p className="text-xs leading-relaxed text-slate-400">아래 주소와 가입 코드를 새 팀원에게 알려 주세요. 가입 화면에 이메일·비밀번호와 가입 코드를 넣으면 아래 신청 목록에 나타나고, 팀장이 승인해야 사용할 수 있어요. 가입 코드는 한 번 쓰이면 바로 새 코드로 바뀌어요.</p>
+        <p className="text-xs leading-relaxed text-slate-400">아래 주소와 가입 코드를 새 팀원에게 알려 주세요. 가입 화면에 이메일·비밀번호와 가입 코드를 넣으면 아래 신청 목록에 나타나고, 팀장이나 팀장직무대행이 승인해야 사용할 수 있어요. 가입 코드는 한 번 쓰이면 바로 새 코드로 바뀌어요.</p>
         <div className="mt-3 flex gap-2">
           <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-neutral-600 dark:bg-neutral-700" />
           <button
             onClick={async () => {
-              await copyText(link)
+              if (!(await copyText(link))) return
               setCopied(true)
               setTimeout(() => setCopied(false), 1500)
             }}
@@ -73,7 +84,7 @@ export function InviteModal({ teamId, pending, owner, canApprove, teamName, onTe
           가입 신청 <span className="rounded-full bg-slate-100 px-1.5 text-xs font-medium text-slate-500 dark:bg-neutral-700">{pending.length}</span>
         </h3>
         {!canApprove ? (
-          <p className="text-xs text-slate-400">가입 신청은 팀장·관리자만 승인할 수 있어요.</p>
+          <p className="text-xs text-slate-400">가입 신청은 팀장·팀장직무대행만 승인할 수 있어요.</p>
         ) : pending.length === 0 ? (
           <p className="text-xs text-slate-400">대기 중인 신청이 없어요.</p>
         ) : (
@@ -95,9 +106,9 @@ export function InviteModal({ teamId, pending, owner, canApprove, teamName, onTe
         {owner && <TeamNameEdit current={teamName ?? ''} onRenamed={onTeamRenamed} />}
         <TeamDrive teamId={teamId} admin={canApprove} />
         {/* 신청 목록이 바뀌면(승인·거절·새 신청) 팀원 목록도 다시 불러온다 */}
-        {owner && <ManageRoles onChanged={membersChanged} refresh={pending.length} />}
+        {owner && <ManageRoles chief={chief} onChanged={membersChanged} refresh={pending.length} />}
         {owner && <LeftMembers onChanged={membersChanged} refresh={pending.length + membersVersion} />}
-        {canApprove && <ResetPasswords refresh={pending.length + membersVersion} />}
+        {owner && <ResetPasswords refresh={pending.length + membersVersion} />}
       </div>
     </div>
   )
@@ -144,8 +155,8 @@ function TeamNameEdit({ current, onRenamed }: { current: string; onRenamed: (nam
 
 interface RoleRow { user_id: string; display_name: string; role: 'owner' | 'admin' | 'member' }
 
-/** 팀장 전용: 승인된 팀원을 관리자로 지정·해제하거나, 팀장 자리를 넘김 */
-function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: number }) {
+/** 팀장·팀장직무대행: 승인된 팀원을 팀장직무대행으로 지정·해제. 팀장 자리 넘기기는 팀장만 */
+function ManageRoles({ chief, onChanged, refresh }: { chief: boolean; onChanged: () => void; refresh: number }) {
   const [rows, setRows] = useState<RoleRow[]>([])
   const [me, setMe] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -155,6 +166,8 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
   const [to, setTo] = useState('')
   /** 최고 운영자 계정 id (퇴사 처리 불가). 운영자 목록을 볼 수 있는 팀장만 알 수 있다 */
   const [rootIds, setRootIds] = useState<string[]>([])
+  const counting = useRef('')
+  const [busy, setBusy] = useState(false)
 
   const load = async () => {
     const sb = supabase!
@@ -171,17 +184,27 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
 
   /** 퇴사 처리 확인 창을 열 때 그 사람의 미완료(할 일·진행 중) 일정 수를 센다 */
   const openRemove = async (uid: string, kind: 'rm' | 'mv') => {
+    counting.current = kind + ':' + uid
+    setMsg('')
     if (confirm === kind + ':' + uid) return setConfirm(null)
     setConfirm(kind + ':' + uid)
     setTo('')
     setOpen(null)
-    const { count } = await supabase!.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [uid]).neq('status', 'done')
+    const { count, error } = await supabase!.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [uid]).neq('status', 'done')
+    if (counting.current !== kind + ':' + uid) return
+    if (error) {
+      setConfirm(null)
+      return setMsg('맡은 일정을 확인하지 못했어요. 다시 눌러 주세요.')
+    }
     setOpen(count ?? 0)
   }
 
   const run = async (fn: 'set_member_role' | 'transfer_owner' | 'dismiss_member' | 'move_member_out', args: Record<string, string>) => {
+    if (busy) return
+    setBusy(true)
     setMsg('')
     const { error } = await supabase!.rpc(fn, args)
+    setBusy(false)
     setConfirm(null)
     if (error) return setMsg(error.message.includes('root operator') ? '최고 운영자는 퇴사 처리할 수 없어요.' : '바꾸지 못했어요: ' + error.message)
     await load()
@@ -194,7 +217,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
     <>
       <h3 className="mb-1 mt-5 text-sm font-bold">팀원 역할</h3>
       <ul className="mb-2 list-disc space-y-0.5 pl-4 text-xs leading-relaxed text-slate-400">
-        <li>관리자는 가입 신청을 승인·거절할 수 있어요.</li>
+        <li>팀장직무대행은 팀장과 같은 권한이에요. 팀장 넘기기와 팀장에 대한 처리만 할 수 없어요.</li>
         <li>팀장 넘기기를 하면 내가 일반 팀원이 돼요. 팀장 본인은 먼저 팀장 넘기기를 해야 해요.</li>
         <li>팀 변경은 운영자 권한 등을 그대로 두고 팀에서만 빼요.</li>
         <li>퇴사 처리는 운영자 권한도 함께 해제해요.</li>
@@ -207,20 +230,23 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
             <li key={r.user_id} className="rounded-xl border border-line px-3 py-2 dark:border-neutral-600">
               <div className="flex items-center gap-1.5">
                 <span className="min-w-0 truncate text-sm font-semibold">{r.display_name}</span>
-                {r.role === 'admin' && <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">관리자</span>}
+                {r.role === 'admin' && <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">팀장직무대행</span>}
+                {r.role === 'owner' && <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15">팀장</span>}
                 {rootIds.includes(r.user_id) && <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">최고 운영자</span>}
               </div>
               {/* 버튼은 이름 아래에 2×2 로 둔다: 폰에서도 글자가 줄바꿈되지 않고 누르기 쉽게 */}
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <div className={`mt-2 grid-cols-2 gap-1.5 ${r.role === 'owner' ? 'hidden' : 'grid'}`}>
                 <button
                   onClick={() => run('set_member_role', { member_user_id: r.user_id, new_role: r.role === 'admin' ? 'member' : 'admin' })}
                   className={`${act} text-slate-600 dark:text-neutral-300`}
                 >
-                  {r.role === 'admin' ? '관리자 해제' : '관리자 지정'}
+                  {r.role === 'admin' ? '직무대행 해제' : '직무대행 지정'}
                 </button>
-                <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className={`${act} text-slate-600 dark:text-neutral-300`}>
-                  팀장 넘기기
-                </button>
+                {chief && (
+                  <button onClick={() => setConfirm(confirm === r.user_id ? null : r.user_id)} className={`${act} text-slate-600 dark:text-neutral-300`}>
+                    팀장 넘기기
+                  </button>
+                )}
                 <button onClick={() => openRemove(r.user_id, 'mv')} className={`${act} text-slate-600 dark:text-neutral-300`}>
                   팀 변경
                 </button>
@@ -260,7 +286,7 @@ function ManageRoles({ onChanged, refresh }: { onChanged: () => void; refresh: n
                     <button autoFocus onClick={() => setConfirm(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-200">
                       취소
                     </button>
-                    <button onClick={() => run(confirm === 'mv:' + r.user_id ? 'move_member_out' : 'dismiss_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white">
+                    <button onClick={() => run(confirm === 'mv:' + r.user_id ? 'move_member_out' : 'dismiss_member', to ? { member_user_id: r.user_id, handover_to: to } : { member_user_id: r.user_id })} disabled={busy || open === null} className="flex-1 rounded-lg bg-rose-500 py-1.5 font-semibold text-white disabled:opacity-50">
                       {confirm === 'mv:' + r.user_id ? '팀에서 빼기' : '퇴사 처리'}
                     </button>
                   </div>
@@ -378,7 +404,7 @@ function TeamCode({ refresh }: { refresh: number }) {
         <button
           disabled={!code}
           onClick={async () => {
-            await copyText(code!)
+            if (!(await copyText(code!))) return
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
           }}
@@ -404,7 +430,7 @@ function TeamCode({ refresh }: { refresh: number }) {
   )
 }
 
-/** 팀장 전용: 팀원을 골라 임시 비밀번호를 정해 줌 (메일을 쓰지 않는 비밀번호 분실 대응) */
+/** 팀장·팀장직무대행: 팀원을 골라 임시 비밀번호를 정해 줌 (메일을 쓰지 않는 비밀번호 분실 대응) */
 function ResetPasswords({ refresh }: { refresh: number }) {
   const [members, setMembers] = useState<Member[]>([])
   const [target, setTarget] = useState<Member | null>(null)
@@ -415,11 +441,13 @@ function ResetPasswords({ refresh }: { refresh: number }) {
 
   useEffect(() => {
     const sb = supabase!
-    sb.from('team_members')
-      .select('user_id,display_name')
-      .eq('status', 'approved')
-      .order('display_name')
-      .then(({ data }) => setMembers((data ?? []) as Member[]))
+    void (async () => {
+      const { data: u } = await sb.auth.getUser()
+      const { data } = await sb.from('team_members').select('user_id,display_name,role').eq('status', 'approved').order('display_name')
+      const { data: ops } = await sb.rpc('list_operators')
+      const operators = new Set(((ops ?? []) as { user_id: string }[]).map((o) => o.user_id))
+      setMembers(((data ?? []) as RoleRow[]).filter((m) => m.user_id !== u.user?.id && m.role !== 'owner' && !operators.has(m.user_id)))
+    })()
   }, [refresh])
 
   const run = async () => {
@@ -441,7 +469,7 @@ function ResetPasswords({ refresh }: { refresh: number }) {
             <code className="rounded-md bg-white px-2 py-1 text-sm font-bold tracking-wider dark:bg-neutral-700">{done.pw}</code>
             <button
               onClick={async () => {
-                await copyText(done.pw)
+                if (!(await copyText(done.pw))) return
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
               }}
@@ -475,7 +503,7 @@ function ResetPasswords({ refresh }: { refresh: number }) {
           </div>
         </div>
       ) : members.length === 0 ? (
-        <p className="text-xs text-slate-400">승인된 팀원이 아직 없어요.</p>
+        <p className="text-xs text-slate-400">초기화할 수 있는 팀원이 없어요.</p>
       ) : (
         <ul className="space-y-1.5">
           {members.map((m) => (

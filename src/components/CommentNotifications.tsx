@@ -98,6 +98,8 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen, gue
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
+      // 알림 패널에서 띄운 확인 창(body 에 붙는다)을 누르는 것은 바깥 클릭이 아니다
+      if (event.target instanceof Element && event.target.closest('[role="alertdialog"]')?.parentElement?.parentElement === document.body) return
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
@@ -110,7 +112,9 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen, gue
   }, [open])
   if (!guest && (!supabase || !meId)) return null
   const all: Notification[] = guest ? ['팀 주간회의', '가정방문 상담'].flatMap((title, index) => {
-    const schedule = items.find((item) => item.title === title)
+    // 같은 제목이 여러 번이면 오늘에 가장 가까운 일정
+    const far = (d: string) => Math.abs(Date.parse(d) - Date.now())
+    const schedule = items.filter((item) => item.title === title).sort((a, b) => far(a.start_date) - far(b.start_date))[0]
     return schedule ? [{ id: `example-${index}`, kind: 'assignment' as const, eventType: 'created' as const, read_at: null, created_at: new Date().toISOString(), scheduleId: schedule.id, title: schedule.title, detail: '새 일정 담당자로 지정됐어요.' }] : []
   }) : rows
   const unread = guest ? all.filter((n) => !n.read_at).length : unreadCount
@@ -150,6 +154,9 @@ export function CommentNotifications({ meId, teamId, members, items, onOpen, gue
     if (schedule) { setOpen(false); onOpen(schedule, n.kind === 'comment') }
   }
   const removeNotification = async (n: Notification) => {
+    const busyKey = `del:${n.kind}:${n.id}`
+    if (readingRef.current.has(busyKey)) return
+    readingRef.current.add(busyKey)
     const rpc = n.kind === 'comment' ? 'delete_comment_notification' : 'delete_schedule_assignment_notification'
     const { error } = await supabase!.rpc(rpc, { notification_id: n.id })
     if (error) { setError('알림을 삭제하지 못했어요.'); return }

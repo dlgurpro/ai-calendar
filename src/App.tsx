@@ -64,7 +64,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
   const [freeStart, setFreeStart] = useState<string | null>(null)
   const weekStart = freeStart ?? weekOf(cursor)[0]
   const days = view === 'week' ? [weekStart, addDays(weekStart, 6)] : monthGrid(cursor).flat()
-  const { items: rawItems, loaded, add, update, remove } = useSchedules(teamId, days[0], days[days.length - 1], today, view === 'board')
+  const { items: rawItems, loaded, add, update, remove } = useSchedules(teamId, days[0], days[days.length - 1], today, view === 'board', guest)
 
   const members = useMembers(teamId, rawItems, guest)
   /** 담당자는 계정 id 로 저장하므로, 화면에 보일 이름은 팀원 목록에서 id 로 찾아 채운다 (이름을 바꿔도 따라 바뀐다) */
@@ -81,7 +81,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     const used = new Set(rawItems.flatMap((s) => s.assignee_ids))
     return members.filter((m) => !m.left || used.has(m.id)).map((m) => ({ id: m.id, name: m.left ? `${m.name} (탈퇴)` : m.name }))
   }, [members, rawItems])
-  const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId)
+  const { labels, addLabel, updateLabel, removeLabel } = useLabelStore(teamId, guest)
   const [labelMgr, setLabelMgr] = useState(false)
   const [guestManagement, setGuestManagement] = useState<'operator' | 'members' | 'profile' | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -194,9 +194,23 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     const t = setTimeout(() => setNotice(null), 3000)
     return () => clearTimeout(t)
   }, [notice])
+  // Google Drive 연결을 마치고 돌아오면 주소에 ?drive=결과 가 붙는다. 알려 주고 주소에서 지운다
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const result = url.searchParams.get('drive')
+    if (!result) return
+    setNotice(
+      result === 'connected' ? 'Google Drive를 연결했어요.'
+        : result === 'account-mismatch' ? '이전에 연결한 것과 다른 Google 계정이에요. 같은 계정으로 연결하거나 먼저 연결을 해제해 주세요.'
+          : result === 'cancelled' ? 'Google Drive 연결을 취소했어요.'
+            : 'Google Drive를 연결하지 못했어요. 다시 시도해 주세요.',
+    )
+    url.searchParams.delete('drive')
+    window.history.replaceState(null, '', url)
+  }, [])
   const GUEST_MSG = '둘러보기에서는 보기만 할 수 있어요. 로그인하면 수정할 수 있어요.'
 
-  /** 상태·담당자를 바꿀 수 있는가: 그 일정의 담당자이거나 팀장. 담당자가 아직 없는 일정은 누구나(담당자를 정하게 하는 흐름이 필요해서). 데모 모드는 계정이 없어 모두 가능 */
+  /** 상태·담당자를 바꿀 수 있는가: 그 일정의 담당자이거나 팀장·팀장직무대행. 담당자가 아직 없는 일정은 누구나(담당자를 정하게 하는 흐름이 필요해서). 데모 모드는 계정이 없어 모두 가능 */
   const canManage = (s: Schedule) => {
     if (guest) return false
     if (!supabase) return true
@@ -204,7 +218,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
     return !!me.id && s.assignee_ids.includes(me.id)
   }
   const deny = (s: Schedule) =>
-    setNotice(guest ? GUEST_MSG : `‘${s.title}’의 상태는 담당자(${s.assignee_names.join(', ')})와 팀장만 바꿀 수 있어요.`)
+    setNotice(guest ? GUEST_MSG : `‘${s.title}’의 상태는 담당자(${s.assignee_names.join(', ')})와 팀장·팀장직무대행만 바꿀 수 있어요.`)
 
   /** 보드 이동: 담당자가 없으면 '할 일'에서 다른 단계로 나갈 수 없고, 먼저 담당자를 정하게 함 */
   const [assignPrompt, setAssignPrompt] = useState<{ s: Schedule; status: Status } | null>(null)
@@ -283,7 +297,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
         onWho={setWho}
         whoOptions={whoOptions}
         meId={me.id}
-        me={supabase && !guest && me.name && pending.loaded ? { name: me.name, jobTitle: me.jobTitle, avatarUrl: me.avatarUrl, role: pending.owner ? 'owner' : pending.canApprove ? 'admin' : 'member', operator: isOp, root: isRoot } : null}
+        me={supabase && !guest && me.name && pending.loaded ? { name: me.name, jobTitle: me.jobTitle, avatarUrl: me.avatarUrl, role: pending.role ?? 'member', operator: isOp, root: isRoot } : null}
         hideDone={hideDone}
         onHideDone={setHideDone}
         query={query}
@@ -329,7 +343,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
               </div>
             )
           ) : (
-            <div className="h-full pb-[9.5rem] xl:pb-0">
+            <div className="h-full pb-[9.5rem] xl:pb-0 [@media(max-height:480px)]:pb-0">
               <WeekView start={weekStart} today={today} items={visible} onCreate={create} onOpen={open} onToggle={toggle} />
             </div>
           )}
@@ -435,7 +449,7 @@ function Main({ teamId, onSignOut, guest = false }: { teamId: string | null; onS
       {operatorOpen && <OperatorModal isOp={isOp} onClose={() => setOperatorOpen(false)} />}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
       {profileOpen && teamId && <ProfileModal teamId={teamId} teamName={teamName} onSaved={me.reload} onClose={() => { setProfileOpen(false); void refreshTotp() }} />}
-      {inviteOpen && teamId && <InviteModal teamId={teamId} pending={pending.list} owner={pending.owner} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && teamId && <InviteModal teamId={teamId} pending={pending.list} owner={pending.owner} chief={pending.role === 'owner'} canApprove={pending.canApprove} teamName={teamName} onTeamRenamed={setTeamName} onChanged={pending.reload} onApprove={pending.approve} onReject={pending.reject} onClose={() => setInviteOpen(false)} />}
 
       {labelMgr && <LabelManager onClose={() => setLabelMgr(false)} onAdd={addLabel} onUpdate={updateLabel} onDelete={deleteLabel} counts={labelCounts} />}
     </div>

@@ -115,7 +115,8 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
       if (!f.start_time) miss.push('start_time')
       if (!f.end_time) miss.push('end_time')
       if (miss.length) return { fields: miss, msg: `종일이 아니면 ${miss.length === 2 ? '시작 시간과 종료 시간을' : miss[0] === 'start_time' ? '시작 시간을' : '종료 시간을'} 입력해야 해요. 시간이 없는 일정이면 “종일”을 체크하세요.` }
-      if (f.end_date === f.start_date && f.end_time! <= f.start_time!) return { fields: ['end_time'], msg: '종료 시간은 시작 시간보다 늦어야 해요.' }
+      // 종료일이 시작일보다 앞서면 저장할 때 시작일로 맞추므로 같은 날로 본다
+      if (f.end_date <= f.start_date && f.end_time! <= f.start_time!) return { fields: ['end_time'], msg: '종료 시간은 시작 시간보다 늦어야 해요.' }
     }
     return null
   }
@@ -156,7 +157,7 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
             스크롤은 fieldset 이 아니라 바깥 div 가 맡는다(fieldset 은 브라우저(특히 폰 크롬)에서 높이 제한·스크롤이 안 먹는 경우가 있어
             내용이 아래 버튼 밑으로 삐져나오고 스크롤이 안 됐다) */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
-          {locked && !readOnly && target.mode === 'edit' && <p className="mb-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-neutral-700 dark:text-neutral-300">일정 수정과 삭제는 담당자와 팀장만 할 수 있어요. 댓글과 반응은 남길 수 있습니다.</p>}
+          {locked && !readOnly && target.mode === 'edit' && <p className="mb-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-neutral-700 dark:text-neutral-300">일정 수정과 삭제는 담당자와 팀장·팀장직무대행만 할 수 있어요. 댓글과 반응은 남길 수 있습니다.</p>}
         <fieldset disabled={readOnly || locked} className="m-0 min-w-0 space-y-3 border-0 p-0">
           <input autoFocus className={`${inputCls} text-base font-semibold`} placeholder="제목" value={f.title} onChange={(e) => set('title', e.target.value)} />
 
@@ -180,7 +181,7 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
                 </button>
               ))}
             </div>
-            {locked && !readOnly && <p className="mt-1.5 text-xs text-slate-400">일정 수정과 삭제는 담당자와 팀장만 할 수 있어요.</p>}
+            {locked && !readOnly && <p className="mt-1.5 text-xs text-slate-400">일정 수정과 삭제는 담당자와 팀장·팀장직무대행만 할 수 있어요.</p>}
           </div>
 
           <div className="flex items-center gap-3 border-y border-slate-100 py-2 dark:border-neutral-700">
@@ -274,8 +275,8 @@ export function ScheduleModal({ teamId, target, onClose, onCreate, onUpdate, onD
           <button onClick={onClose} className={`rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 dark:bg-neutral-700 dark:text-neutral-300 ${readOnly || locked ? 'flex-1' : ''}`}>
             {readOnly || locked || (target.mode === 'edit' && !hasChanges) ? '닫기' : '취소'}
           </button>
-          {(!locked || readOnly) && (
-            <button onClick={save} disabled={readOnly || !f.title.trim() || (target.mode === 'edit' && !hasChanges)} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40">
+          {!locked && !readOnly && (
+            <button onClick={save} disabled={!f.title.trim() || (target.mode === 'edit' && !hasChanges)} className="flex-1 rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40">
               {target.mode === 'edit' ? '일정 변경 저장' : '등록'}
             </button>
           )}

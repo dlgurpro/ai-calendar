@@ -47,11 +47,11 @@ interface Props {
   onProfile?: () => void
   /** 앱 정보(버전·저작권) 열기 */
   onAbout?: () => void
-  /** 지금 로그인한 사람: 이름과 역할(팀장·관리자·팀원), 운영자 여부. 월간·주간·칸반 모든 화면 위쪽에 보여준다 */
+  /** 지금 로그인한 사람: 이름과 역할(팀장·팀장직무대행·팀원), 운영자 여부. 월간·주간·칸반 모든 화면 위쪽에 보여준다 */
   me?: { name: string; jobTitle?: string | null; avatarUrl?: string | null; role: 'owner' | 'admin' | 'member'; operator: boolean; root: boolean } | null
 }
 
-const ROLE_LABEL = { owner: '팀장', admin: '관리자', member: '팀원' } as const
+const ROLE_LABEL = { owner: '팀장', admin: '팀장직무대행', member: '팀원' } as const
 const ROLE_STYLE = {
   owner: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   admin: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15',
@@ -154,16 +154,17 @@ export function TopBar(p: Props) {
           <EyeOff size={14} />
           <span>{p.hideDone ? '완료표시' : '완료숨김'}</span>
         </button>
+        {/* 폰에서는 돋보기가 왼쪽에 있어 입력창을 오른쪽으로 펼쳐야 화면 안에 들어온다 */}
         {/* 검색: 버튼 자리는 그대로 두고, 입력창은 그 위에 겹쳐 왼쪽으로 펼침 (다른 아이콘이 밀리거나 줄바꿈되지 않게) */}
         <div className="relative h-7 w-7 shrink-0">
           {searching && (
-            <div className="absolute right-0 top-0 z-20 flex h-7 w-44 items-center rounded-full bg-slate-100 pl-3 shadow-md ring-1 ring-brand-300 dark:bg-neutral-700 md:w-60">
+            <div className="absolute left-0 top-0 z-20 flex h-7 w-44 items-center rounded-full bg-slate-100 pl-8 sm:left-auto sm:right-0 sm:pl-3 shadow-md ring-1 ring-brand-300 dark:bg-neutral-700 md:w-60">
               <input
                 autoFocus
                 value={p.query}
                 onChange={(e) => p.onQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Escape' && p.onQuery('')}
-                className="min-w-0 flex-1 bg-transparent pr-8 text-xs outline-none"
+                className="min-w-0 flex-1 bg-transparent pr-3 text-xs outline-none sm:pr-8"
                 placeholder="검색"
               />
             </div>

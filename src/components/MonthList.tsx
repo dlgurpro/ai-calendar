@@ -66,11 +66,12 @@ export function MonthList({ cursor, selected, today, items, onSelect, onOpen, on
   // 목록을 스크롤하면 맨 위에 보이는 날짜를 선택 날짜로
   const onScroll = () => {
     if (!box.current) return
+    // 코드로 옮긴 직후의 스크롤은 무시한다 (열자마자 달력이 접히지 않게)
+    if (Date.now() < quiet.current) return
     // 달력 접힘 여부: 조금만 내려도 접고, 맨 위로 올라오면 다시 펼침 (경계에서 깜빡이지 않게 간격을 둠)
     const y = box.current.scrollTop
     if (y > 24) onScrolled?.(true)
     else if (y <= 2) onScrolled?.(false)
-    if (Date.now() < quiet.current) return
     const top = box.current.scrollTop + 4
     let cur = days[0]
     for (const el of box.current.querySelectorAll<HTMLElement>('[data-day]')) {

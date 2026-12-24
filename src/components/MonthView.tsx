@@ -302,7 +302,7 @@ function WeekRow({
                 <span className={`truncate ${s.is_completed ? 'opacity-45' : ''}`}>
                   {s.title}
                 </span>
-                {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400`}>{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
+                {s.start_time && <span className={`ml-auto shrink-0 pl-1 ${z.sub} text-slate-400 [@media(max-width:1023px)]:hidden`}>{hhmm(s.start_time)}{s.end_time ? `~${hhmm(s.end_time)}` : ''}</span>}
               </button>
             ))}
             {hidden.length > 0 && (

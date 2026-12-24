@@ -20,10 +20,12 @@ interface Props {
   /** 값이 바뀔 때마다 목록을 열어 강조(담당자 필수 안내용) */
   invalid?: boolean
   openSignal?: number
+  /** 목록을 겹쳐 띄우지 않고 아래에 펼친다 (폰의 아래 시트에서는 겹쳐 띄우면 화면 밖으로 나간다) */
+  inline?: boolean
 }
 
 /** 팀원 목록에서 여러 명을 고르는 셀렉트 박스 */
-export function AssigneeSelect({ members, value, onChange, invalid, openSignal, disabled }: Props) {
+export function AssigneeSelect({ members, value, onChange, invalid, openSignal, disabled, inline }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const box = useRef<HTMLDivElement>(null)
@@ -96,7 +98,7 @@ export function AssigneeSelect({ members, value, onChange, invalid, openSignal, 
         </button>
       </div>
       {open && !disabled && (
-        <div onKeyDown={moveOptionFocus} className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg dark:border-neutral-600 dark:bg-neutral-800">
+        <div onKeyDown={moveOptionFocus} className={`${inline ? '' : 'absolute z-20'} mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg dark:border-neutral-600 dark:bg-neutral-800`}>
         <div className="border-b border-slate-200 p-2 dark:border-neutral-600">
           <label className="flex items-center gap-2 rounded-md border border-slate-200 px-2.5 dark:border-neutral-600">
             <Search size={15} className="shrink-0 text-slate-400" />

@@ -17,6 +17,7 @@ export const OPEN_SOURCE: { name: string; license: string }[] = [
   { name: 'Vite', license: 'MIT' },
   { name: 'Tailwind CSS', license: 'MIT' },
   { name: 'Supabase JS', license: 'MIT' },
+  { name: 'React Turnstile', license: 'MIT' },
   { name: 'Lucide Icons', license: 'ISC' },
   { name: 'vite-plugin-pwa', license: 'MIT' },
 ]

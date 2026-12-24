@@ -50,10 +50,15 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
     return () => data.subscription.unsubscribe()
   }, [sb])
 
+  // 다시 확인할 때(내 정보 저장, 인증기 등록)는 화면을 비우지 않는다. 비우면 앱 전체가 새로 그려져 열어 둔 창이 닫힌다
+  const mfaUid = useRef<string | null>(null)
+  const passwordUid = useRef<string | null>(null)
+
   useEffect(() => {
-    if (!uid) { setMfaState('checking'); return }
+    if (!uid) { mfaUid.current = null; passwordUid.current = null; setError(''); setMfaState('checking'); return }
     let alive = true
-    setMfaState('checking')
+    if (mfaUid.current !== uid) setMfaState('checking')
+    mfaUid.current = uid
     void sb.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
       if (!alive) return
       if (error || !data) setMfaState('error')
@@ -68,7 +73,8 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
       return
     }
     let active = true
-    setPasswordState('checking')
+    if (passwordUid.current !== uid) setPasswordState('checking')
+    passwordUid.current = uid
     void (async () => {
       try {
         const { data, error } = await sb.rpc('password_change_required')
@@ -101,6 +107,7 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
       }
       return setError(err.message)
     }
+    setError('')
     let codeFailed = false
     if (!row) {
       // 가입 화면에서 넣은 가입 코드가 있으면 그 코드로 자동 가입 신청한다 (동시에 여러 번 불려도 한 번만)
@@ -200,7 +207,7 @@ export function AuthGate({ children }: { children: (teamId: string, signOut: () 
   if (passwordState === 'checking') return null
   if (passwordState === 'error') return <Notice title="비밀번호 상태를 확인하지 못했어요" body="연결 상태와 데이터베이스 설정을 확인해 주세요." action={['다시 시도', () => setMfaVersion((v) => v + 1)]} />
   if (passwordState === 'required') return <RequiredPasswordChange onChanged={() => setMfaVersion((v) => v + 1)} />
-  if (error) return <Notice title="문제가 생겼어요" body={error} />
+  if (error) return <Notice title="문제가 생겼어요" body={error} action={['다시 시도', check]} />
   if (op === null) return null
   if (state === 'loading') return null
   if (state === 'choose') return op ? <OperatorHome onJoined={check} /> : <JoinByCode onJoined={check} notice={joinMsg} />
@@ -411,7 +418,7 @@ function Login({ onBrowse }: { onBrowse: () => Promise<string> }) {
             onSuccess={(token) => { setCaptchaToken(token); setCaptchaError('') }}
             onExpire={() => { setCaptchaToken(''); setCaptchaError('인증 시간이 만료됐어요. 다시 인증해 주세요.'); captcha.current?.reset() }}
             onError={() => { setCaptchaToken(''); setCaptchaError('보안 인증을 불러오지 못했어요. 다시 시도해 주세요.') }}
-          /> : <p role="alert" className="text-xs text-rose-500">보안 인증 설정이 필요해요. 관리자에게 문의해 주세요.</p>}
+          /> : <p role="alert" className="text-xs text-rose-500">보안 인증 설정이 필요해요. 운영자에게 문의해 주세요.</p>}
         </div>
         {captchaError && <div role="alert" className="text-xs text-rose-500">{captchaError} <button type="button" className="underline" onClick={() => { setCaptchaError(''); captcha.current?.reset() }}>다시 시도</button></div>}
         <button className={btn} disabled={!ready || busy} onClick={go}>

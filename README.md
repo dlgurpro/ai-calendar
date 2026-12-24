@@ -33,7 +33,7 @@ npm run test:parser   # 자연어 파서 (scripts/parser-cases.ts)
 GitHub → Cloudflare Pages (빌드: `npm run build`, 출력: `dist`)
 # Google Drive 팀 연결 운영
 
-팀 공용 Drive 연결은 `team-drive` Supabase Edge Function과 `team_drive_*` 테이블을 사용한다. 기존 이메일 로그인 계정으로 팀원 권한을 확인하며 팀장·관리자가 Google 계정을 연결한다. 현재 파일당 업로드 제한은 3MB이며 큰 JPEG·PNG·WebP 이미지는 자동 축소한다.
+팀 공용 Drive 연결은 `team-drive` Supabase Edge Function과 `team_drive_*` 테이블을 사용한다. 기존 이메일 로그인 계정으로 팀원 권한을 확인하며 팀장·팀장직무대행이 Google 계정을 연결한다. 현재 파일당 업로드 제한은 3MB이며 큰 JPEG·PNG·WebP 이미지는 자동 축소한다.
 
 Edge Function Secrets에 `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_TOKEN_KEY`, `DRIVE_APP_ORIGIN`을 설정한다. `DRIVE_TOKEN_KEY`는 `openssl rand -base64 32`로 생성한 32바이트 키의 Base64 값이며, 기존 연결 정보를 읽으려면 같은 키를 유지해야 한다. 로컬 테스트의 `DRIVE_APP_ORIGIN`은 `http://localhost:5173`이다. Client Secret과 키는 소스에 저장하지 않는다.
 

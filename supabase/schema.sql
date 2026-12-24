@@ -26,6 +26,10 @@ create extension if not exists "pgcrypto";
 -- 0. 초기화: 기존 테이블을 모두 지운다 (딸린 정책·트리거·인덱스도 함께 사라진다)
 --    예전 버전이 남긴 _bak_ 백업 테이블도 지운다. 함수는 아래에서 create or replace 로 다시 만든다.
 -- ---------------------------------------------------------------------
+drop table if exists public.comment_reactions, public.comment_notifications, public.schedule_assignment_notifications cascade;
+drop table if exists public.schedule_comments cascade;
+drop table if exists public.required_password_changes cascade;
+drop table if exists public.team_drive_connections, public.team_drive_oauth_states, public.team_drive_files, public.team_drive_schedule_folders cascade;
 drop table if exists public.schedules cascade;
 drop table if exists public.labels cascade;
 drop table if exists public.team_members cascade;
@@ -65,7 +69,7 @@ create table if not exists public.team_members (
   display_name text not null,         -- 팀원에게 보이는 이름 (가입할 때 입력한 이름)
   job_title text,                     -- 직급(본인이 내 정보에서 자유롭게 입력, 선택). 팀 안에서의 정보라 새로 가입하면 비워진다
   avatar_url text,                    -- 프로필 사진 주소. 이메일 가입은 비어 있고, 나중에 구글·카카오 로그인이나 사진 업로드를 붙이면 채워진다
-  role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 관리자(가입 승인·거절 가능), member = 일반 팀원
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),  -- owner = 팀장, admin = 팀장직무대행(팀장과 같은 권한. 단, 팀장 넘기기와 팀장을 대상으로 한 처리는 불가), member = 일반 팀원
   -- 가입 상태: pending = 팀장 승인 대기(팀 데이터를 못 봄), approved = 사용 가능,
   --           left = 팀을 떠남(행은 지우지 않는다. 옛 일정의 담당자 이름이 계속 보이게 하려는 것이고, 팀 데이터는 못 봄)
   status text not null default 'approved' check (status in ('pending', 'approved', 'left')),
@@ -78,6 +82,10 @@ create unique index if not exists team_members_one_team_idx on public.team_membe
 
 
 -- ---------------------------------------------------------------------
+-- 팀장은 팀마다 한 명 (동시에 가입·넘기기를 해도 두 명이 되지 않게)
+create unique index if not exists team_members_one_owner_idx
+  on public.team_members (team_id) where role = 'owner' and status = 'approved';
+
 -- 3. 일정
 --    달력·주간·보드에 나오는 모든 항목. 보드의 '할 일/진행 중/완료'도 이 테이블의 status 다.
 -- ---------------------------------------------------------------------
@@ -202,9 +210,10 @@ returns boolean language sql security definer stable set search_path = public as
 $$;
 
 -- 지금 로그인한 사람이 이 팀의 팀장인가?
+-- is_team_owner: 팀장 권한이 있는가 (팀장 또는 팀장직무대행). 팀장 본인만 할 수 있는 일(팀장 넘기기)은 role = 'owner' 로 따로 검사한다.
 create or replace function public.is_team_owner(tid uuid)
 returns boolean language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and role = 'owner' and status = 'approved');
+  select exists (select 1 from public.team_members where team_id = tid and user_id = auth.uid() and role in ('owner', 'admin') and status = 'approved');
 $$;
 
 -- 지금 로그인한 사람이 이 팀의 팀장 또는 관리자인가? (가입 신청을 보고 승인·거절할 수 있는 사람)
@@ -254,6 +263,20 @@ create policy schedules_update on public.schedules for update
 create policy schedules_delete on public.schedules for delete using (public.is_team_member(team_id));
 
 -- 업무 종류: 승인된 팀원 모두 보고 추가·수정·삭제할 수 있다.
+create or replace function public.move_schedules_of_deleted_label()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- 팀을 지우는 중이면 그대로 둔다
+  if not exists (select 1 from public.teams where id = old.team_id) then return old; end if;
+  if old.id = 'etc' then raise exception '기타 종류는 지울 수 없어요' using errcode = '42501'; end if;
+  update public.schedules set category = 'etc' where team_id = old.team_id and category = old.id;
+  return old;
+end $$;
+revoke all on function public.move_schedules_of_deleted_label() from public;
+drop trigger if exists labels_move_schedules on public.labels;
+create trigger labels_move_schedules before delete on public.labels
+  for each row execute function public.move_schedules_of_deleted_label();
+
 drop policy if exists labels_all on public.labels;
 create policy labels_all on public.labels for all
   using (public.is_team_member(team_id)) with check (public.is_team_member(team_id));
@@ -268,6 +291,9 @@ begin
   if auth.uid() is null then return new; end if;
   -- 교육·행사·연차·휴가를 시각에 맞는 상태로 바꾸는 것은 담당자가 아니어도 된다 (자동 처리. 담당자는 그대로여야 한다)
   if new.assignee_ids is not distinct from old.assignee_ids
+     and new.is_completed is not distinct from old.is_completed
+     and new.status is distinct from old.status
+     and (new.status = 'done' or old.status = 'todo')
      and new.status = public.auto_schedule_status(old.category, old.start_date, old.start_time, old.end_date, old.end_time, old.is_all_day) then
     return new;
   end if;
@@ -275,9 +301,9 @@ begin
      or new.is_completed is distinct from old.is_completed
      or new.assignee_ids is distinct from old.assignee_ids then
     if cardinality(old.assignee_ids) > 0
-       and not (auth.uid() = any (old.assignee_ids))
+       and not coalesce(auth.uid() = any (old.assignee_ids), false)
        and not public.is_team_owner(old.team_id) then
-      raise exception '담당자와 팀장만 상태·담당자를 바꿀 수 있어요' using errcode = '42501';
+      raise exception '담당자와 팀장·팀장직무대행만 상태·담당자를 바꿀 수 있어요' using errcode = '42501';
     end if;
   end if;
   return new;
@@ -461,7 +487,7 @@ $$;
 -- 지금 승인된 팀장인가? (운영자 지정과 팀 만들기는 운영자 또는 팀장이 한다)
 create or replace function public.is_any_owner()
 returns boolean language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved')
+  select exists (select 1 from public.team_members where user_id = auth.uid() and role in ('owner', 'admin') and status = 'approved')
 $$;
 
 create or replace function public.can_manage_operators()
@@ -514,7 +540,7 @@ create or replace function public.my_team_code()
 returns text language sql security definer stable set search_path = public as $$
   select tc.code from public.team_codes tc
     join public.team_members m on m.team_id = tc.team_id
-   where m.user_id = auth.uid() and m.role = 'owner' and m.status = 'approved' limit 1;
+   where m.user_id = auth.uid() and m.role in ('owner', 'admin') and m.status = 'approved' limit 1;
 $$;
 
 -- 가입 코드 새로 만들기: 운영자는 아무 팀(target_team)이나, 팀장은 자기 팀만. 예전 코드는 바로 쓸 수 없게 된다. 이미 가입한 팀원에게는 영향이 없다.
@@ -529,7 +555,7 @@ begin
         and not exists (select 1 from public.team_members m where m.team_id = t.id and m.status = 'approved')) then
     tid := target_team;   -- 내가 만든 팀이고 아직 팀원이 한 명도 없을 때
   else
-    select team_id into tid from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved';
+    select team_id into tid from public.team_members where user_id = auth.uid() and role in ('owner', 'admin') and status = 'approved';
   end if;
   if tid is null then raise exception 'not allowed'; end if;
   if not exists (select 1 from public.teams where id = tid and not is_public) then raise exception 'no such team'; end if;
@@ -635,7 +661,7 @@ end $$;
 --   · 화면을 거치지 않는 요청까지 막는 건 아래 훅(hook_before_user_created)의 일이다.
 create or replace function public.check_join_code(code_in text)
 returns boolean language sql security definer stable set search_path = public as $$
-  select exists (
+  select not exists (select 1 from public.app_admins) or exists (
     select 1 from public.team_codes tc join public.teams t on t.id = tc.team_id
      where public.norm_join_code(tc.code) = public.norm_join_code(code_in) and not t.is_public
   );
@@ -731,30 +757,6 @@ begin
   delete from public.team_members
     where user_id = member_user_id and status = 'pending'
       and public.is_team_admin(team_id);
-end $$;
-
--- 초기 팀원 비밀번호 초기화 정의. 파일 뒤쪽의 계정 초기화 및 비밀번호 변경 강제
--- 구간에서 이 함수를 다시 정의하므로, 전체 파일 실행 후에는 마지막 정의가 적용된다.
--- 아래 설명은 초기 정의에 관한 것이며 최종 권한과 동작은 뒤쪽 주석을 참고한다.
---   · 대상은 같은 팀의 '승인된 팀원·관리자'만 (팀장 자신, 신청자는 불가)
---   · 비밀번호는 Supabase 로그인(GoTrue)과 같은 bcrypt 형식으로 auth.users 에 저장한다
---   · 바꾸면 그 사람의 기존 로그인 세션을 모두 지워 다시 로그인하게 한다
---   · 이 함수는 auth 스키마를 직접 수정하므로 팀장 권한 검사를 반드시 통과해야만 동작한다
-create or replace function public.reset_member_password(member_user_id uuid, new_password text)
-returns void language plpgsql security definer set search_path = public, auth, extensions as $$
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
-  if not exists (
-    select 1 from public.team_members m
-    where m.user_id = member_user_id and m.status = 'approved' and m.role <> 'owner'
-      and public.is_team_owner(m.team_id)
-  ) then
-    raise exception 'only the owner can reset a member password';
-  end if;
-  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
-    where id = member_user_id;
-  delete from auth.sessions where user_id = member_user_id;
 end $$;
 
 -- 내 정보 동기화: 로그인할 때마다 호출한다. 계정의 이름·사진이 바뀌었으면 팀원 정보에도 반영한다.
@@ -864,7 +866,7 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if member_user_id = auth.uid() then raise exception 'cannot remove yourself'; end if;
   select team_id into tid from public.team_members
-    where user_id = member_user_id and status = 'approved' and role <> 'owner' and public.is_team_owner(team_id);
+    where user_id = member_user_id and status = 'approved' and role <> 'owner' and user_id <> auth.uid() and public.is_team_owner(team_id);
   if tid is null then raise exception 'only the owner can remove an approved member'; end if;
   if exists (select 1 from public.app_admins where user_id = member_user_id and is_root) then
     raise exception 'cannot dismiss the root operator';
@@ -886,7 +888,7 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if member_user_id = auth.uid() then raise exception 'cannot remove yourself'; end if;
   select team_id into tid from public.team_members
-    where user_id = member_user_id and status = 'approved' and role <> 'owner' and public.is_team_owner(team_id);
+    where user_id = member_user_id and status = 'approved' and role <> 'owner' and user_id <> auth.uid() and public.is_team_owner(team_id);
   if tid is null then raise exception 'only the owner can remove an approved member'; end if;
   if handover_to is not null then perform public.handover_open_schedules(tid, member_user_id, handover_to); end if;
   update public.team_members set status = 'left', role = 'member' where team_id = tid and user_id = member_user_id;
@@ -922,8 +924,9 @@ begin
   if not exists (select 1 from public.team_members where team_id = tid and user_id = member_user_id and status = 'approved') then
     raise exception 'the new owner must be an approved member';
   end if;
-  update public.team_members set role = 'owner' where team_id = tid and user_id = member_user_id;
+  -- 팀장 한 명 제약(team_members_one_owner_idx)이 있으므로 내려놓은 다음 올린다
   update public.team_members set role = 'member' where team_id = tid and user_id = auth.uid();
+  update public.team_members set role = 'owner' where team_id = tid and user_id = member_user_id;
 end $$;
 
 -- 팀장 지정(운영자): 운영자·최고 운영자만 가능. 팀과 새 팀장의 이메일을 받아 그 팀의 팀장을 바꾼다. (팀장이 말없이 나가는 등 팀장 넘기기를 할 사람이 없을 때)
@@ -972,7 +975,7 @@ begin
   if nm = '' then raise exception 'name is empty'; end if;
   if char_length(nm) > 30 then raise exception 'name too long'; end if;
   update public.teams set name = nm
-    where id = (select team_id from public.team_members where user_id = auth.uid() and role = 'owner' and status = 'approved');
+    where id = (select team_id from public.team_members where user_id = auth.uid() and role in ('owner', 'admin') and status = 'approved');
   if not found then raise exception 'only the owner can rename the team'; end if;
 end $$;
 
@@ -1186,6 +1189,8 @@ create policy comment_reactions_delete on public.comment_reactions for delete to
 -- 작성 시간을 임의로 지정하지 못하게 댓글 생성 시 입력 열을 제한합니다.
 revoke insert on public.schedule_comments from authenticated;
 grant insert (schedule_id, author_id, body, parent_id) on public.schedule_comments to authenticated;
+-- 기본 권한으로 열려 있는 열 전체 update 를 거두고 본문만 연다 (작성 시각을 고쳐 1시간 제한을 피하지 못하게)
+revoke update on public.schedule_comments from anon, authenticated;
 grant update (body) on public.schedule_comments to authenticated;
 grant delete on public.schedule_comments to authenticated;
 
@@ -1241,14 +1246,20 @@ create policy schedule_assignment_notifications_select on public.schedule_assign
 
 -- 새 일정의 담당자 중 승인된 팀원에게 알림을 만듭니다.
 -- 자신이 만든 일정에 자신이 담당자인 경우도 알립니다.
+create or replace function public.label_name(tid uuid, label_id text)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select l.name from public.labels l where l.team_id = tid and l.id = label_id), '기타');
+$$;
+revoke all on function public.label_name(uuid, text) from public, anon, authenticated;
+
 create or replace function public.notify_schedule_assignees()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   insert into public.schedule_assignment_notifications(schedule_id, recipient_id, event_type, schedule_title, schedule_summary)
   select distinct new.id, m.user_id, 'created', new.title,
-    concat_ws(' · ', new.title, new.category,
+    concat_ws(' · ', new.title, public.label_name(new.team_id, new.category),
       new.start_date::text || case when new.end_date = new.start_date then '' else ' – ' || new.end_date::text end,
-      case when new.is_all_day then '종일' else concat_ws('–', new.start_time::text, new.end_time::text) end,
+      case when new.is_all_day then '종일' else concat_ws('–', to_char(new.start_time, 'HH24:MI'), to_char(new.end_time, 'HH24:MI')) end,
       nullif(btrim(new.memo), ''))
   from unnest(new.assignee_ids) as a(user_id)
   join public.team_members m on m.team_id = new.team_id and m.user_id = a.user_id and m.status = 'approved';
@@ -1317,9 +1328,9 @@ begin
   set schedule_title = coalesce(n.schedule_title, old.title),
       schedule_summary = coalesce(n.schedule_summary, concat_ws(' · ',
         old.title,
-        old.category,
+        public.label_name(old.team_id, old.category),
         old.start_date::text || case when old.end_date = old.start_date then '' else ' – ' || old.end_date::text end,
-        case when old.is_all_day then '종일' else concat_ws('–', old.start_time::text, old.end_time::text) end,
+        case when old.is_all_day then '종일' else concat_ws('–', to_char(old.start_time, 'HH24:MI'), to_char(old.end_time, 'HH24:MI')) end,
         nullif(btrim(old.memo), '')
       ))
   where n.schedule_id = old.id;
@@ -1328,9 +1339,9 @@ begin
   select null, m.user_id, 'deleted', old.title,
     concat_ws(' · ',
       old.title,
-      old.category,
+      public.label_name(old.team_id, old.category),
       old.start_date::text || case when old.end_date = old.start_date then '' else ' – ' || old.end_date::text end,
-      case when old.is_all_day then '종일' else concat_ws('–', old.start_time::text, old.end_time::text) end,
+      case when old.is_all_day then '종일' else concat_ws('–', to_char(old.start_time, 'HH24:MI'), to_char(old.end_time, 'HH24:MI')) end,
       nullif(btrim(old.memo), '')
     )
   from unnest(old.assignee_ids) as a(user_id)
@@ -1470,42 +1481,19 @@ commit;
 -- ---------------------------------------------------------------------
 -- 10. 운영자·팀장·관리자의 계정 초기화
 --    비밀번호를 지정한 임시 비밀번호로 바꾸고 TOTP 인증기와 세션을 삭제한다.
---    운영자는 이메일로 대상을 지정하고, 팀장과 관리자는 같은 팀의 승인된
---    팀원을 대상으로 지정한다. 자신의 계정은 이 기능으로 초기화할 수 없다.
+--    최고 운영자는 이메일로 대상을 지정하고, 팀장은 같은 팀의 승인된
+--    팀원(운영자 제외)을 대상으로 지정한다. 관리자·일반 운영자는 할 수 없다. 자신의 계정은 이 기능으로 초기화할 수 없다.
 --    초기화 함수 호출 내의 변경은 하나의 트랜잭션으로 처리된다.
---
---    아래 reset_member_password는 초기 정의다. 다음 구간에서 같은 함수를
---    다시 정의해 초기화 후 비밀번호 변경 의무 기록을 추가한다. 따라서 전체
---    파일 실행 후 최종 동작은 11번 구간의 정의를 기준으로 한다.
 -- ---------------------------------------------------------------------
-create or replace function public.reset_member_password(member_user_id uuid, new_password text)
-returns void language plpgsql security definer set search_path = public, auth, extensions as $$
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  if not public.totp_session_allowed() then raise exception 'Authenticator verification required'; end if;
-  if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
-  if member_user_id = auth.uid() then raise exception 'cannot reset own account'; end if;
-  if not public.is_app_admin() and not exists (
-    select 1 from public.team_members m
-    where m.user_id = member_user_id and m.status = 'approved'
-      and public.is_team_admin(m.team_id)
-  ) then raise exception 'not allowed'; end if;
-  update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
-    where id = member_user_id;
-  if not found then raise exception 'no such user'; end if;
-  delete from auth.mfa_factors where user_id = member_user_id and factor_type = 'totp';
-  delete from auth.sessions where user_id = member_user_id;
-end $$;
-revoke all on function public.reset_member_password(uuid, text) from public, anon;
-grant execute on function public.reset_member_password(uuid, text) to authenticated;
-
 -- 운영자 화면에서 이메일로 계정을 찾아 공통 초기화 함수를 호출한다.
--- 서버에서도 운영자 권한과 TOTP 인증 상태를 확인한다.
+-- 서버에서도 최고 운영자 권한과 TOTP 인증 상태를 확인한다. 팀장이 스스로 운영자가
+-- 될 수 있으므로(add_operator) 일반 운영자에게는 열지 않는다.
 create or replace function public.operator_reset_password(target_email text, new_password text)
 returns void language plpgsql security definer set search_path = public, auth as $$
 declare target_id uuid;
 begin
-  if auth.uid() is null or not public.is_app_admin() or not public.totp_session_allowed() then
+  if auth.uid() is null or not public.totp_session_allowed()
+     or not exists (select 1 from public.app_admins where user_id = auth.uid() and is_root) then
     raise exception 'not allowed';
   end if;
   select id into target_id from auth.users where lower(email) = lower(btrim(target_email));
@@ -1543,13 +1531,19 @@ grant execute on function public.password_change_required() to authenticated;
 -- 비밀번호 저장과 변경 필요 기록 삭제를 같은 함수 호출에서 처리한다.
 create or replace function public.change_required_password(new_password text)
 returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+declare current_hash text;
 begin
   if auth.uid() is null or not public.totp_session_allowed() then raise exception 'not allowed'; end if;
   if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
   if not exists (select 1 from public.required_password_changes where user_id = auth.uid()) then raise exception 'password change not required'; end if;
+  -- 해시 비교는 본인 행을 먼저 읽어서 한다. where 절에 crypt 를 함께 쓰면 비밀번호가 빈 다른 계정(샘플 계정)의
+  -- 행에도 계산이 걸려 'invalid salt' 오류가 날 수 있다.
+  select encrypted_password into current_hash from auth.users where id = auth.uid();
+  if coalesce(current_hash, '') <> '' and current_hash = crypt(new_password, current_hash) then
+    raise exception 'password must be different';
+  end if;
   update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
-    where id = auth.uid() and encrypted_password <> crypt(new_password, encrypted_password);
-  if not found then raise exception 'password must be different'; end if;
+    where id = auth.uid();
   delete from public.required_password_changes where user_id = auth.uid();
 end $$;
 revoke all on function public.change_required_password(text) from public, anon;
@@ -1572,7 +1566,7 @@ begin
   end if;
 end $$;
 
--- 최종 초기화 함수. 대상의 비밀번호를 바꾸고 변경 필요 기록을 남긴 다음,
+-- 계정 초기화 함수. 대상의 비밀번호를 바꾸고 변경 필요 기록을 남긴 다음,
 -- 등록된 TOTP 인증기와 기존 세션을 삭제한다. 함수 실행 중 오류가 발생하면
 -- 해당 함수 호출의 변경이 함께 롤백된다.
 create or replace function public.reset_member_password(member_user_id uuid, new_password text)
@@ -1582,10 +1576,14 @@ begin
   if not public.totp_session_allowed() or public.password_change_required() then raise exception 'not allowed'; end if;
   if length(coalesce(new_password, '')) < 6 then raise exception 'password too short'; end if;
   if member_user_id = auth.uid() then raise exception 'cannot reset own account'; end if;
-  if not public.is_app_admin() and not exists (
-    select 1 from public.team_members m
-    where m.user_id = member_user_id and m.status = 'approved' and public.is_team_admin(m.team_id)
-  ) then raise exception 'not allowed'; end if;
+  -- 최고 운영자가 아니면: 자기 팀의 승인 팀원만, 팀장만, 운영자 계정은 제외
+  if not exists (select 1 from public.app_admins where user_id = auth.uid() and is_root) then
+    if exists (select 1 from public.app_admins where user_id = member_user_id)
+       or not exists (
+         select 1 from public.team_members m
+         where m.user_id = member_user_id and m.status = 'approved' and m.role <> 'owner' and public.is_team_owner(m.team_id)
+       ) then raise exception 'not allowed'; end if;
+  end if;
   update auth.users set encrypted_password = crypt(new_password, gen_salt('bf')), updated_at = now()
     where id = member_user_id;
   if not found then raise exception 'no such user'; end if;
@@ -1593,6 +1591,8 @@ begin
   delete from auth.mfa_factors where user_id = member_user_id and factor_type = 'totp';
   delete from auth.sessions where user_id = member_user_id;
 end $$;
+revoke all on function public.reset_member_password(uuid, text) from public, anon;
+grant execute on function public.reset_member_password(uuid, text) to authenticated;
 
 -- 주요 앱 테이블에 제한적 RLS 정책을 추가한다. PostgREST 사전 요청 검사는
 -- REST 요청에 적용되며, 이 정책은 테이블의 다른 접근 경로에도 적용된다.

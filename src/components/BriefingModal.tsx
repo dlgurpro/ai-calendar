@@ -14,7 +14,7 @@ interface Props {
   /** 로그인한 내 이름(제목 인사말용)과 계정 id('내 담당' 판별용) */
   me: string | null
   meId: string | null
-  /** 승인할 가입 신청 건수 (팀장·관리자만 값이 있음) */
+  /** 승인할 가입 신청 건수 (팀장·팀장직무대행만 값이 있음) */
   waiting: number
   /** 하루에 한 번 자동으로 띄우는 기능이 켜져 있는가 */
   auto: boolean

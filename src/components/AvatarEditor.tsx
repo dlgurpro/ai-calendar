@@ -24,11 +24,15 @@ export function AvatarPicker({ name, current, onChanged }: { name: string; curre
     setMsg('')
     const sb = supabase!
     const { data: u } = await sb.auth.getUser()
-    if (u.user) await sb.storage.from(BUCKET).remove([`${u.user.id}/avatar.jpg`])
-    await sb.auth.updateUser({ data: { avatar_url: null } })
+    // 주소부터 지운다. 파일을 먼저 지웠는데 저장이 실패하면 깨진 사진이 남는다
     const { error } = await sb.rpc('set_my_avatar', { new_url: null })
+    if (error) {
+      setBusy(false)
+      return setMsg('사진을 지우지 못했어요: ' + error.message)
+    }
+    await sb.auth.updateUser({ data: { avatar_url: null } })
+    if (u.user) await sb.storage.from(BUCKET).remove([`${u.user.id}/avatar.jpg`])
     setBusy(false)
-    if (error) return setMsg('사진을 지우지 못했어요: ' + error.message)
     onChanged(null)
   }
 

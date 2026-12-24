@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { TotpSettings } from './TotpSettings'
@@ -114,7 +114,7 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
         <p className="mb-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-neutral-800">{teamName || '…'}</p>
 
         <label className="mb-1 block text-xs font-semibold text-slate-500">이름 (팀원에게 보이는 이름)</label>
-        <input value={name} onChange={(e) => (setName(e.target.value), setOk(false))} onKeyDown={(e) => e.key === 'Enter' && save()} maxLength={20} className={field} />
+        <input value={name} onChange={(e) => (setName(e.target.value), setOk(false))} onKeyDown={(e) => e.key === 'Enter' && !e.repeat && !busy && save()} maxLength={20} className={field} />
         {msg && <p className="mt-1.5 text-xs text-rose-500">{msg}</p>}
         {ok && <p className="mt-1.5 text-xs font-medium text-brand-600">이름을 바꿨어요. 지정된 일정의 담당자 이름도 함께 바뀌었어요.</p>}
         <button onClick={save} disabled={busy || !name.trim() || name.trim() === orig} className="mt-2 w-full rounded-lg bg-brand-500 py-2 text-sm font-semibold text-white disabled:opacity-50">
@@ -122,7 +122,7 @@ export function ProfileModal({ teamId, teamName, onSaved, onClose }: { teamId?: 
         </button>
 
         <label className="mb-1 mt-4 block text-xs font-semibold text-slate-500">직급 (선택, 팀원에게 보여요)</label>
-        <input value={title} onChange={(e) => (setTitle(e.target.value), setTitleOk(false))} onKeyDown={(e) => e.key === 'Enter' && saveTitle()} maxLength={20} placeholder="예) 과장, 사회복지사" className={field} />
+        <input value={title} onChange={(e) => (setTitle(e.target.value), setTitleOk(false))} onKeyDown={(e) => e.key === 'Enter' && !e.repeat && !busy && saveTitle()} maxLength={20} placeholder="예) 과장, 사회복지사" className={field} />
         {titleMsg && <p className="mt-1.5 text-xs text-rose-500">{titleMsg}</p>}
         {titleOk && <p className="mt-1.5 text-xs font-medium text-brand-600">{origTitle ? '직급을 저장했어요.' : '직급을 지웠어요.'}</p>}
         <button onClick={saveTitle} disabled={busy || title.trim() === origTitle} className="mt-2 w-full rounded-lg bg-brand-500 py-2 text-sm font-semibold text-white disabled:opacity-50">
@@ -145,10 +145,14 @@ export function ChangePassword() {
   const [msg, setMsg] = useState('')
   const [ok, setOk] = useState(false)
 
+  const running = useRef(false)
   const run = async () => {
+    if (running.current) return
     setMsg('')
     if (pw !== pwConfirm) return setMsg('새 비밀번호가 서로 일치하지 않아요.')
+    running.current = true
     const { error } = await supabase!.auth.updateUser({ password: pw })
+    running.current = false
     if (error) setMsg(error.message.includes('at least') ? '비밀번호는 6자 이상이어야 해요.' : error.message)
     else {
       setOk(true)
@@ -211,6 +215,7 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
   const [others, setOthers] = useState<{ user_id: string; display_name: string }[]>([])
   const [to, setTo] = useState('')
   const [confirmMove, setConfirmMove] = useState(false)
+  const [countFailed, setCountFailed] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -218,7 +223,9 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
     sb.auth.getUser().then(async ({ data }) => {
       const me = data.user?.id
       if (!me) return
-      const { count } = await sb.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [me]).neq('status', 'done')
+      const { count, error } = await sb.from('schedules').select('id', { count: 'exact', head: true }).contains('assignee_ids', [me]).neq('status', 'done')
+      setCountFailed(!!error)
+      if (error) setMsg('맡은 일정을 확인하지 못했어요. 닫았다가 다시 열어 주세요.')
       setOpen2(count ?? 0)
       const { data: m } = await sb.from('team_members').select('user_id,display_name').eq('status', 'approved').neq('user_id', me).order('display_name')
       setOthers((m ?? []) as { user_id: string; display_name: string }[])
@@ -254,11 +261,11 @@ function SwitchTeam({ currentTeamId: _currentTeamId }: { currentTeamId: string |
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && setConfirmMove(true)}
+              onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && !countFailed && setConfirmMove(true)}
               placeholder="예) 3F2A-9C41D7"
               className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm uppercase outline-none focus:border-brand-500 dark:border-neutral-600"
             />
-            <button onClick={() => setConfirmMove(true)} disabled={!code.trim() || busy} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
+            <button onClick={() => setConfirmMove(true)} disabled={!code.trim() || busy || countFailed} className="shrink-0 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
               옮기기
             </button>
           </div>

@@ -3,7 +3,7 @@ import { UserPlus, X } from 'lucide-react'
 import type { Pending } from '../lib/store'
 
 interface Props {
-  /** 가입 승인 권한(팀장·관리자)이 있을 때만 알림을 띄움 */
+  /** 가입 승인 권한(팀장·팀장직무대행)이 있을 때만 알림을 띄움 */
   enabled: boolean
   /** 신청 목록을 한 번 불러온 뒤에만 true */
   loaded: boolean
@@ -29,7 +29,8 @@ export function JoinToast({ enabled, loaded, list, onOpen }: Props) {
       return
     }
     const fresh = list.filter((p) => !seen.current!.has(p.user_id))
-    fresh.forEach((p) => seen.current!.add(p.user_id))
+    // 거절·취소 뒤 다시 신청하면 또 알리도록 지금 목록만 기억한다
+    seen.current = new Set(list.map((p) => p.user_id))
     if (fresh.length > 0) setText(fresh.length === 1 ? `새 가입 신청: ${fresh[0].name}` : `새 가입 신청 ${fresh.length}건`)
   }, [enabled, loaded, list])
 

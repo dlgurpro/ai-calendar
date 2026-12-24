@@ -75,10 +75,10 @@ export function TotpSettings() {
     } catch (cause) {
       const reason = cause && typeof cause === 'object' && 'code' in cause ? String(cause.code) : ''
       const messages: Record<string, string> = {
-        mfa_totp_enroll_not_enabled: '프로젝트에서 인증기 등록이 꺼져 있어요. 관리자에게 문의해 주세요.',
+        mfa_totp_enroll_not_enabled: '프로젝트에서 인증기 등록이 꺼져 있어요. 운영자에게 문의해 주세요.',
         over_request_rate_limit: '등록 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
         insufficient_aal: '인증기 설정을 변경하려면 다시 로그인해 주세요.',
-        too_many_enrolled_mfa_factors: '등록 가능한 인증기 수를 초과했어요. 관리자에게 문의해 주세요.',
+        too_many_enrolled_mfa_factors: '등록 가능한 인증기 수를 초과했어요. 운영자에게 문의해 주세요.',
       }
       setError(messages[reason] ?? (reason ? `인증기 등록 요청이 실패했어요 (${reason}).` : '인증 서버에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.'))
     }
@@ -110,7 +110,7 @@ export function TotpSettings() {
     {confirmDisable && <ConfirmDialog title="인증기 사용을 해제할까요?"
       description="이 계정에 등록한 인증기 앱을 모두 해제합니다. 다음 로그인부터 인증기 코드를 요청하지 않아요."
       confirmLabel="사용 해제" tone="danger" onCancel={() => setConfirmDisable(false)} onConfirm={() => void disable()} />}
-    {state === 'unavailable' && <p>인증기 설정을 불러올 수 없어요. 관리자에게 문의해 주세요.</p>}
+    {state === 'unavailable' && <p>인증기 설정을 불러올 수 없어요. 운영자에게 문의해 주세요.</p>}
     {state === 'available' && <>
       {!setup && <p className="text-xs leading-relaxed text-slate-600 dark:text-neutral-300">안전한 로그인을 위해 인증기 앱을 등록해 주세요.</p>}
       {setup && <>

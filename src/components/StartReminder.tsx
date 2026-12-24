@@ -57,9 +57,10 @@ export function StartReminder({ items, meId, onOpen }: { items: Schedule[]; meId
     }
   }, [items, meId])
 
-  const s = due[0]
+  // 떠 있는 동안 삭제·완료되었거나 담당에서 빠진 일정은 빼고, 내용은 최신 값을 쓴다
+  const s = due.flatMap((d) => items.find((i) => i.id === d.id && i.status !== 'done' && !!meId && i.assignee_ids.includes(meId)) ?? [])[0]
   if (!s) return null
-  const close = () => setDue((d) => d.slice(1))
+  const close = () => setDue((d) => d.filter((x) => x.id !== s.id))
   const left = minutesLeft(s, new Date()) ?? 0
   const mins = Math.max(0, Math.ceil(left))
   const label = labelOf(s.category)

@@ -101,7 +101,9 @@ Deno.serve(async req => {
   if (req.method === 'GET') return callback(new URL(req.url))
   // 운영 앱과 로컬 개발 앱의 요청만 허용한다. OAuth 완료 후 이동 주소는 운영 설정을 따른다.
   const requestOrigin = req.headers.get('Origin')
-  const allowedOrigins = [origin(), 'http://localhost:5173']
+  // 설정이 빠져도 여기서 죽지 않게 한다. Drive 를 쓰지 않는 팀의 일정 삭제까지 막히면 안 된다.
+  const appOrigin = Deno.env.get('DRIVE_APP_ORIGIN')?.replace(/\/$/, '')
+  const allowedOrigins = [appOrigin, 'http://localhost:5173']
   const cors = { ...(requestOrigin && allowedOrigins.includes(requestOrigin) ? { 'Access-Control-Allow-Origin': requestOrigin } : {}), 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
   const json = (data: unknown, status = 200) => Response.json(data, { status, headers: cors })
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
@@ -114,7 +116,8 @@ Deno.serve(async req => {
     const form = req.headers.get('content-type')?.startsWith('multipart/form-data') ? await req.formData() : null
     const { action, teamId, scheduleId, fileId, name, content, uploads, fileIds } = form
       ? { action: form.get('action'), teamId: form.get('teamId'), scheduleId: form.get('scheduleId'), uploads: form.getAll('files') }
-      : await req.json()
+      : await req.json().catch(() => null) ?? {}
+    if (typeof teamId !== 'string' || typeof action !== 'string') return json({ error: '요청 형식이 올바르지 않습니다.' }, 400)
     if (!await membership(teamId, user.id, ['connect', 'disconnect'].includes(action))) return json({ error: '권한이 없습니다.' }, 403)
     const connection = checked(await db().from('team_drive_connections').select('*').eq('team_id', teamId).maybeSingle())
     if (action === 'status') return json({ email: connection?.google_email ?? null })
@@ -125,12 +128,22 @@ Deno.serve(async req => {
       return json({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params })
     }
     if (action === 'disconnect') {
-      const files = checked(await db().from('team_drive_files').select('file_id').eq('team_id', teamId).limit(1))
+      // 일정이 없어진 파일 행은 화면에서 정리할 수 없으므로 해제를 막지 않는다.
+      const files = checked(await db().from('team_drive_files').select('file_id').eq('team_id', teamId).not('schedule_id', 'is', null).limit(1))
       if (files?.length) return json({ error: '저장된 파일을 먼저 정리해 주세요.' }, 409)
+      // 다른 계정으로 다시 연결하면 예전 폴더 ID 는 쓸 수 없으므로 함께 지운다.
+      checked(await db().from('team_drive_files').delete().eq('team_id', teamId))
+      checked(await db().from('team_drive_schedule_folders').delete().eq('team_id', teamId))
       checked(await db().from('team_drive_connections').delete().eq('team_id', teamId))
       return json({ ok: true })
     }
-    if (!connection && ['sync-folder', 'delete-schedule-files'].includes(action)) return json({ ok: true })
+    if (['sync-folder', 'delete-schedule-files'].includes(action)) {
+      if (!connection) return json({ ok: true })
+      // 첨부도 폴더도 없는 일정은 Google 에 접속하지 않는다 (토큰이 만료돼도 삭제·수정이 막히지 않게).
+      const file = checked(await db().from('team_drive_files').select('file_id').eq('team_id', teamId).eq('schedule_id', scheduleId).limit(1))
+      const dir = checked(await db().from('team_drive_schedule_folders').select('folder_id').eq('team_id', teamId).eq('schedule_id', scheduleId).limit(1))
+      if (!file?.length && !dir?.length) return json({ ok: true })
+    }
     if (!connection) return json({ error: 'Google Drive를 먼저 연결해 주세요.' }, 409)
     let cached = accessCache.get(teamId)
     if (!cached || cached.encrypted !== connection.encrypted_refresh_token || cached.expires <= Date.now()) {
@@ -145,7 +158,7 @@ Deno.serve(async req => {
       if (response.status === 401) accessCache.delete(teamId)
       if (!response.ok) {
         console.warn(JSON.stringify({ event: 'drive_request_failed', action, status: response.status }))
-        throw new Error('Google Drive 파일 작업에 실패했습니다. (' + response.status + ')')
+        throw Object.assign(new Error('Google Drive 파일 작업에 실패했습니다. (' + response.status + ')'), { status: response.status })
       }
       return response
     }
@@ -162,6 +175,12 @@ Deno.serve(async req => {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       })
     }
+    // Drive 에서 이미 영구삭제한 파일·폴더(404)는 처리된 것으로 본다.
+    const gone = (err: unknown) => (err as { status?: number })?.status === 404
+    const ignoreGone = async <T>(work: Promise<T>) => {
+      try { return await work } catch (err) { if (!gone(err)) throw err; return null }
+    }
+    const trash = (id: string) => ignoreGone(patchFile(id, { trashed: true }))
     // 일정 폴더는 Drive ID로 연결하고 날짜별 상위 폴더를 찾거나 생성한다.
     const findFolder = async (parent: string, property: string, value: string, folderName: string) => {
       const q = "trashed = false and mimeType = '" + folderType + "' and '" + escapeQuery(parent) + "' in parents and appProperties has { key='" + property + "' and value='" + escapeQuery(value) + "' }"
@@ -180,7 +199,8 @@ Deno.serve(async req => {
       return created.id as string
     }
     const emptyDate = async (id: string) => {
-      const folder = await metadata(id)
+      const folder = await ignoreGone(metadata(id))
+      if (!folder) return
       if (!/^\d{8}$/.test(folder.name)) return
       const q = "'" + escapeQuery(id) + "' in parents and trashed = false"
       const children = await (await drive('drive/v3/files?' + new URLSearchParams({ q, fields: 'files(id),nextPageToken', pageSize: '1' }))).json()
@@ -201,10 +221,11 @@ Deno.serve(async req => {
       const root = await findFolder('root', 'team_id', teamId, 'teamdal')
       const date = schedule.start_date.replaceAll('-', '')
       const parent = await findFolder(root, 'date', date, date)
-      const folder = folderRow?.folder_id ?? await findFolder(parent, 'schedule_id', scheduleId, schedule.title)
+      const saved = folderRow && await ignoreGone(metadata(folderRow.folder_id)) ? folderRow.folder_id : undefined
+      const folder = saved ?? await findFolder(parent, 'schedule_id', scheduleId, schedule.title)
       const previous = await move(folder, parent, schedule.title)
       checked(await db().from('team_drive_schedule_folders').upsert({ team_id: teamId, schedule_id: scheduleId, folder_id: folder }))
-      if (!folderRow) await Promise.all((files ?? []).map(row => move(row.file_id, folder)))
+      if (!saved) await Promise.all((files ?? []).map(row => ignoreGone(move(row.file_id, folder))))
       for (const old of previous) await emptyDate(old)
       return folder
     }
@@ -215,16 +236,18 @@ Deno.serve(async req => {
     if (action === 'delete-schedule-files') {
       if (!await membership(teamId, user.id, true) && schedule.assignee_ids?.length && !schedule.assignee_ids.includes(user.id)) return json({ error: '삭제 권한이 없습니다.' }, 403)
       for (const row of files ?? []) {
-        await patchFile(row.file_id, { trashed: true })
+        await trash(row.file_id)
         checked(await db().from('team_drive_files').delete().eq('team_id', teamId).eq('file_id', row.file_id))
       }
       if (folderRow) {
-        const folder = await metadata(folderRow.folder_id)
-        const q = "'" + escapeQuery(folderRow.folder_id) + "' in parents and trashed = false"
-        const children = await (await drive('drive/v3/files?' + new URLSearchParams({ q, fields: 'files(id),nextPageToken', pageSize: '1' }))).json()
-        if (!children.files.length && !children.nextPageToken) {
-          await patchFile(folderRow.folder_id, { trashed: true })
-          for (const parent of folder.parents ?? []) await emptyDate(parent)
+        const folder = await ignoreGone(metadata(folderRow.folder_id))
+        if (folder) {
+          const q = "'" + escapeQuery(folderRow.folder_id) + "' in parents and trashed = false"
+          const children = await (await drive('drive/v3/files?' + new URLSearchParams({ q, fields: 'files(id),nextPageToken', pageSize: '1' }))).json()
+          if (!children.files.length && !children.nextPageToken) {
+            await trash(folderRow.folder_id)
+            for (const parent of folder.parents ?? []) await emptyDate(parent)
+          }
         }
         checked(await db().from('team_drive_schedule_folders').delete().eq('team_id', teamId).eq('schedule_id', scheduleId))
       }
@@ -294,7 +317,7 @@ Deno.serve(async req => {
       const unique = [...new Set<string>(fileIds)]
       for (let i = 0; i < unique.length; i += 5) {
         await Promise.allSettled(unique.slice(i, i + 5).map(async id => {
-          await patchFile(id, { trashed: true })
+          await trash(id)
           checked(await db().from('team_drive_files').delete().eq('team_id', teamId).eq('file_id', id))
           deleted.push(id)
         }))
@@ -318,7 +341,7 @@ Deno.serve(async req => {
       return json(await (await drive(path + '?fields=' + fields, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })).json())
     }
     if (action === 'delete') {
-      await drive(path, { method: 'DELETE' })
+      await ignoreGone(drive(path, { method: 'DELETE' }))
       checked(await db().from('team_drive_files').delete().eq('team_id', teamId).eq('file_id', fileId))
       return json({ ok: true })
     }

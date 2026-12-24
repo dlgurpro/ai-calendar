@@ -65,16 +65,26 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
   const [ownConfirm, setOwnConfirm] = useState(false)
   const [ownMsg, setOwnMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const [myId, setMyId] = useState('')
+  useEffect(() => {
+    void supabase!.auth.getUser().then(({ data }) => setMyId(data.user?.id ?? ''))
+  }, [])
+  /** 계정 초기화는 최고 운영자만 (서버에서도 막는다) */
+  const amRoot = !!ops?.some((o) => o.user_id === myId && o.is_root)
+
   const load = useCallback(async () => {
     const sb = supabase!
+    let failed = false
     if (isOp) {
-      const { data } = await sb.rpc('list_teams_admin')
-      setTeams((data ?? []) as TeamRow[])
+      const { data, error } = await sb.rpc('list_teams_admin')
+      if (error) failed = true
+      else setTeams((data ?? []) as TeamRow[])
     }
-    const { data: m } = await sb.rpc('list_created_teams')
-    setMine((m ?? []) as { id: string; name: string; code: string }[])
-    const { data: o } = await sb.rpc('list_operators')
-    setOps((o ?? []) as OpRow[])
+    const { data: m, error: mineError } = await sb.rpc('list_created_teams')
+    if (!mineError) setMine((m ?? []) as { id: string; name: string; code: string }[])
+    const { data: o, error: opsError } = await sb.rpc('list_operators')
+    if (!opsError) setOps((o ?? []) as OpRow[])
+    if (failed || mineError || opsError) setMsg('목록을 불러오지 못했어요. 창을 닫고 다시 열어 주세요.')
   }, [isOp])
   useEffect(() => {
     load()
@@ -92,8 +102,10 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
     load()
   }
   const regen = async (t: { id: string; name: string }) => {
-    const { error } = await supabase!.rpc('regenerate_team_code', { target_team: t.id })
+    const { data, error } = await supabase!.rpc('regenerate_team_code', { target_team: t.id })
     if (error) setMsg(err(error.message))
+    // 방금 만든 팀의 안내에도 새 코드를 보여준다
+    else if (data) setMade((cur) => (cur && cur.name === t.name ? { ...cur, code: data as string } : cur))
     load()
   }
   const addOp = async () => {
@@ -225,7 +237,7 @@ export function OperatorPanel({ isOp }: { isOp: boolean }) {
         </>
       )}
 
-      {isOp && <section className="mt-5 space-y-2">
+      {amRoot && <section className="mt-5 space-y-2">
         <h3 className="text-sm font-bold">계정 초기화</h3>
         <p className="text-xs text-slate-500">본인 확인 후 이메일과 임시 비밀번호를 입력해 주세요. 인증기와 기존 로그인 세션도 초기화됩니다.</p>
         <input type="email" className={inputCls + ' w-full'} placeholder="대상 이메일" value={resetEmail} onChange={e => setResetEmail(e.target.value)} />

@@ -39,7 +39,7 @@ function toRow<T extends object>(o: T): Omit<T, 'assignee_names'> {
 }
 
 /** Mock 모드: localStorage 영속 / Supabase 모드: DB + Realtime */
-export function useSchedules(teamId: string | null, start: string, end: string, today: string, board: boolean) {
+export function useSchedules(teamId: string | null, start: string, end: string, today: string, board: boolean, guest = false) {
   const [items, setItems] = useState<Schedule[]>(() => (supabase ? [] : loadMock().map((s) => autoStatus(s))))
   const itemsRef = useRef(items)
   itemsRef.current = items
@@ -55,7 +55,7 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
     const sb = supabase
     let alive = true
     // 교육·행사·연차·휴가의 상태를 시각에 맞춘다(진행 중·완료). 바뀐 행은 실시간 구독으로 들어온다. 둘러보기(anon)는 권한이 없어 아무 일도 안 한다
-    const completePast = () => sb.rpc('complete_past_schedules')
+    const completePast = () => (guest ? Promise.resolve() : sb.rpc('complete_past_schedules'))
     const cutoff = new Date(today + 'T12:00:00')
     cutoff.setDate(cutoff.getDate() - 30)
     const recent = cutoff.toLocaleDateString('en-CA')
@@ -69,11 +69,15 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
       || (row.start_date <= today && row.end_date >= today)
       || row.status !== 'done' || (board && row.end_date >= recent)
     setLoaded(false)
+    let retry: ReturnType<typeof setTimeout> | undefined
     const load = async () => {
       const rows: Schedule[] = []
       for (let offset = 0; alive; offset += 500) {
         const { data, error } = await sb.from('schedules').select('*').eq('team_id', teamId).or(scope).order('id').range(offset, offset + 499)
-        if (error || !data) return
+        if (error || !data) {
+          if (alive) retry = setTimeout(() => void load(), 5000)
+          return
+        }
         rows.push(...data.map(fromRow))
         if (data.length < 500) break
       }
@@ -98,18 +102,20 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
     return () => {
       alive = false
       clearInterval(timer)
+      clearTimeout(retry)
       sb.removeChannel(ch)
     }
-  }, [teamId, start, end, today, board])
+  }, [teamId, start, end, today, board, guest])
 
   const add = useCallback(
     async (d: NewSchedule) => {
       if (!supabase) {
-        setItems((cur) => [...cur, { ...d, assignee_names: [], id: crypto.randomUUID(), team_id: 'mock-team' }])
+        setItems((cur) => [...cur, autoStatus({ ...d, assignee_names: [], id: crypto.randomUUID(), team_id: 'mock-team' })])
         return
       }
       if (!teamId) return
-      const { data } = await supabase.from('schedules').insert({ ...toRow(d), team_id: teamId }).select().single()
+      const { data, error } = await supabase.from('schedules').insert({ ...toRow(d), team_id: teamId }).select().single()
+      if (error) window.alert(`‘${d.title}’ 일정을 저장하지 못했어요. 날짜와 시간을 확인하고 다시 시도해 주세요.`)
       if (data) {
         const row = fromRow(data)
         setItems((cur) => (cur.some((s) => s.id === row.id) ? cur : [...cur, row]))
@@ -127,8 +133,10 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
     setItems((cur) => cur.map((s) => (s.id === id ? { ...s, ...synced } : s)))
     if (supabase) {
       const { error } = await supabase.from('schedules').update(synced).eq('id', id)
-      if (error) setItems((cur) => cur.map((s) => (s.id === id ? prev : s)))
-      else {
+      if (error) {
+        setItems((cur) => cur.map((s) => (s.id === id ? prev : s)))
+        window.alert(`‘${prev.title}’ 일정의 변경을 저장하지 못했어요. 다시 시도해 주세요.`)
+      } else {
         emitScheduleNotificationRefresh()
         if ((synced.title !== undefined && synced.title !== prev.title) || (synced.start_date !== undefined && synced.start_date !== prev.start_date)) {
           const result = await supabase.functions.invoke('team-drive', { body: { action: 'sync-folder', teamId: prev.team_id, scheduleId: id } })
@@ -139,21 +147,24 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
   }, [])
 
   const remove = useCallback(async (id: string) => {
-    const prev = itemsRef.current
+    const schedule = itemsRef.current.find((s) => s.id === id)
     setItems((cur) => cur.filter((s) => s.id !== id))
+    // 실패하면 지운 일정만 되돌린다 (그 사이 실시간으로 들어온 일정은 그대로)
+    const restore = () => setItems((cur) => (!schedule || cur.some((s) => s.id === id) ? cur : [...cur, schedule]))
     if (supabase) {
-      const schedule = prev.find(s => s.id === id)
       if (schedule) {
         const result = await supabase.functions.invoke('team-drive', { body: { action: 'delete-schedule-files', teamId: schedule.team_id, scheduleId: id } })
         if (result.error) {
-          setItems(prev)
+          restore()
           window.alert('첨부파일 삭제에 실패했어요. 다시 시도해 주세요.')
           return
         }
       }
       const { error } = await supabase.from('schedules').delete().eq('id', id)
-      if (error) setItems(prev)
-      else emitScheduleNotificationRefresh()
+      if (error) {
+        restore()
+        window.alert('일정을 삭제하지 못했어요. 다시 시도해 주세요.')
+      } else emitScheduleNotificationRefresh()
     }
   }, [])
 
@@ -165,7 +176,10 @@ export function useSchedules(teamId: string | null, start: string, end: string, 
 function loadLabels(): Label[] {
   try {
     const raw = localStorage.getItem(LABEL_KEY)
-    if (raw) return JSON.parse(raw) as Label[]
+    if (raw) {
+      const saved: unknown = JSON.parse(raw)
+      if (Array.isArray(saved) && saved.length && saved.every((l) => l && typeof l.id === 'string' && typeof l.name === 'string')) return saved as Label[]
+    }
   } catch {
     /* ignore */
   }
@@ -217,12 +231,12 @@ export function useTeamName(teamId: string | null) {
 
 export interface Pending { user_id: string; name: string }
 
-/** 가입 신청자 목록과 승인·거절 (팀장·관리자만 목록이 보임. Supabase 모드 전용) */
+/** 가입 신청자 목록과 승인·거절 (팀장·팀장직무대행만 목록이 보임. Supabase 모드 전용) */
 export function usePending(teamId: string | null) {
   const [list, setList] = useState<Pending[]>([])
   /** 목록을 한 번이라도 불러왔는가 (처음 빈 목록과 실제로 0건인 것을 구분) */
   const [loaded, setLoaded] = useState(false)
-  /** 내 역할. 팀장(owner)·관리자(admin)는 가입 신청을 승인·거절할 수 있고, 역할 변경은 팀장만 한다 */
+  /** 내 역할. 팀장직무대행(admin)은 팀장(owner)과 같은 권한이다. 팀장 넘기기와 팀장을 대상으로 한 처리만 못 한다 */
   const [role, setRole] = useState<'owner' | 'admin' | 'member' | null>(null)
   const load = useCallback(async () => {
     if (!supabase || !teamId) return
@@ -249,14 +263,17 @@ export function usePending(teamId: string | null) {
     }
   }, [teamId, load])
   const approve = async (id: string) => {
-    await supabase!.rpc('approve_member', { member_user_id: id })
+    const { error } = await supabase!.rpc('approve_member', { member_user_id: id })
+    if (error) window.alert('승인하지 못했어요. 다시 시도해 주세요.')
     load()
   }
   const reject = async (id: string) => {
-    await supabase!.rpc('reject_member', { member_user_id: id })
+    const { error } = await supabase!.rpc('reject_member', { member_user_id: id })
+    if (error) window.alert('거절하지 못했어요. 다시 시도해 주세요.')
     load()
   }
-  return { list, owner: role === 'owner', canApprove: role === 'owner' || role === 'admin', loaded, approve, reject, reload: load }
+  const lead = role === 'owner' || role === 'admin'
+  return { list, role, owner: lead, canApprove: lead, loaded, approve, reject, reload: load }
 }
 
 const MOCK_MEMBERS = [
@@ -296,7 +313,7 @@ export function useMembers(teamId: string | null, items: Schedule[], guest = fal
   return [...names].map((name) => ({ id: name, name, avatar_url: null }))
 }
 
-export function useLabelStore(teamId: string | null) {
+export function useLabelStore(teamId: string | null, guest = false) {
   const [labels, setLabels] = useState<Label[]>(() => (supabase ? DEFAULT_LABELS : loadLabels()))
 
   useEffect(() => {
@@ -310,7 +327,7 @@ export function useLabelStore(teamId: string | null) {
     const load = async () => {
       const { data } = await sb.from('labels').select('id,name,color,kind').eq('team_id', teamId).order('position')
       if (!alive || !data) return
-      if (data.length === 0) {
+      if (data.length === 0 && !guest) {
         // 라벨이 없는 팀(기존 팀 포함)은 기본 라벨로 시작
         await sb.from('labels').insert(DEFAULT_LABELS.map((l, i) => ({ ...l, team_id: teamId, position: i })))
         if (alive) setLabels(DEFAULT_LABELS)
@@ -327,7 +344,7 @@ export function useLabelStore(teamId: string | null) {
       alive = false
       sb.removeChannel(ch)
     }
-  }, [teamId])
+  }, [teamId, guest])
 
   const addLabel = useCallback(
     async (l: Omit<Label, 'id'>) => {

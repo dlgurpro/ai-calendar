@@ -37,8 +37,8 @@ function Chip({ name, size }: { name: string; size: number }) {
 export function AssigneeChips({ names, size = 27 }: { names: string[]; size?: number }) {
   return (
     <>
-      {names.map((n) => (
-        <Chip key={n} name={n} size={size} />
+      {names.map((n, i) => (
+        <Chip key={`${n}-${i}`} name={n} size={size} />
       ))}
     </>
   )
@@ -50,8 +50,8 @@ export function AssigneeInline({ names }: { names: string[] }) {
   if (names.length === 0) return <>없음</>
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">
-      {names.map((n) => (
-        <span key={n} className="inline-flex items-center gap-1">
+      {names.map((n, i) => (
+        <span key={`${n}-${i}`} className="inline-flex items-center gap-1">
           {map.get(n) && <img src={map.get(n)} alt="" referrerPolicy="no-referrer" style={{ width: 18, height: 18 }} className="rounded-full object-cover" />}
           {n}
         </span>

@@ -77,7 +77,7 @@ export function Comments({ scheduleId, meId, members, readOnly, focus }: { sched
     } else {
       const { data, error } = await supabase.from('schedule_comments').insert({ schedule_id: scheduleId, author_id: meId, body: value, parent_id: replyTo }).select('id,schedule_id,author_id,body,created_at,parent_id').single()
       if (error) setError('댓글을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
-      else { setComments((old) => old.some((c) => c.id === data.id) ? old : [...old, data as Comment]); setBody(''); if (replyTo) setCollapsed((old) => old.filter((id) => id !== replyTo)); setReplyTo(null) }
+      else { setComments((old) => old.some((c) => c.id === data.id) ? old : [...old, data as Comment]); setBody((now) => now.trim() === value ? '' : now); if (replyTo) setCollapsed((old) => old.filter((id) => id !== replyTo)); setReplyTo(null) }
     }
     setBusy(false)
   }
